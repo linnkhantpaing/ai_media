@@ -92,7 +92,7 @@ function Sidebar({ frame, mobile = false, adminArea = false, adminPage = 'dashbo
             <div className="studio-footer-row" title={footerTitle}>
                 <span className="studio-footer-icon"><StudioIcon name="shield" /></span>
                 <div><strong>{footerTitle}</strong><small>{t(auth.user?.is_admin ? 'adminAccess' : 'memberAccess')}</small></div>
-                <span className="studio-version">{adminArea ? 'V2' : 'V1'}</span>
+                <span className="studio-version">V2</span>
             </div>
         </div>}
     </>;
