@@ -30,7 +30,18 @@ class UpdateMediaSettingsRequest extends FormRequest
             'title' => ['required', 'string', 'max:250'],
             'confirm_reanalysis' => ['sometimes', 'boolean'],
             'settings' => ['sometimes', 'array:'.implode(',', MediaSettings::keys())],
-            'settings.workflow' => ['sometimes', Rule::in(['movie', 'translate', 'subtitles'])],
+            'settings.workflow' => ['sometimes', Rule::in(['movie', 'translate', 'subtitles', 'shorts'])],
+            'settings.shorts_count' => ['sometimes', 'integer', 'between:1,10'],
+            'settings.shorts_length' => ['sometimes', Rule::in(array_keys(MediaSettings::SHORTS_LENGTHS))],
+            'settings.shorts_framing' => ['sometimes', Rule::in(['smart', 'center', 'blur'])],
+            'settings.caption_style' => ['sometimes', Rule::in(MediaSettings::CAPTION_STYLES)],
+            'settings.caption_lang' => ['sometimes', Rule::in(['original', ...array_diff(MediaSettings::LANGUAGES, ['auto'])])],
+            'settings.caption_title' => ['sometimes', 'boolean'],
+            'settings.caption_words' => ['sometimes', 'boolean'],
+            'settings.caption_position' => ['sometimes', Rule::in(['upper', 'middle', 'lower'])],
+            'settings.caption_color' => ['sometimes', 'regex:/^#[a-fA-F0-9]{6}$/'],
+            'settings.caption_size' => ['sometimes', 'numeric', 'between:0.7,1.4'],
+            'settings.caption_case' => ['sometimes', Rule::in(['upper', 'normal'])],
             'settings.narration_lang' => ['sometimes', Rule::in(array_diff(MediaSettings::LANGUAGES, ['auto']))],
             'settings.subtitle_lang' => ['sometimes', Rule::in([...array_diff(MediaSettings::LANGUAGES, ['auto']), 'same'])],
             'settings.target_seconds' => ['sometimes', 'integer', 'between:30,3600'],
@@ -87,6 +98,9 @@ class UpdateMediaSettingsRequest extends FormRequest
             }
             if (($settings['workflow'] ?? '') === 'movie' && ($settings['mode'] ?? '') !== 'dub') {
                 $validator->errors()->add('settings.mode', 'Narrated recap requires narration mode.');
+            }
+            if (($settings['workflow'] ?? '') === 'shorts' && (($settings['mode'] ?? '') !== 'subs' || ($settings['output'] ?? '') !== 'burn')) {
+                $validator->errors()->add('settings.mode', 'Shorts keep the original audio and export MP4 videos.');
             }
             if (($settings['workflow'] ?? '') === 'subtitles' && ($settings['mode'] ?? '') !== 'subs') {
                 $validator->errors()->add('settings.mode', 'Subtitles mode keeps original audio.');

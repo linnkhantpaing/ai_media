@@ -21,7 +21,7 @@ import '../../css/customer-dashboard.css';
 type Retry=(section:DashboardSection)=>void;
 const LIVE:DashboardSection[]=['plan','actions','work','recent','checklist','billing'];
 const dismissedKey='zatlan.dashboard.dismissed';
-const typeWord:Record<DashboardWorkflow,DashboardWord>={movie:'t_movie',translate:'t_translate',subtitles:'t_subtitles'};
+const typeWord:Record<DashboardWorkflow,DashboardWord>={movie:'t_movie',translate:'t_translate',subtitles:'t_subtitles',shorts:'t_shorts'};
 
 export default function Workspace({dashboard,dashboardLinks}:DashboardProps){
  const {t}=useDashboardText();
@@ -386,6 +386,7 @@ function QuickStart({plan}:{plan:DashboardPlan|null}){
   {key:'movie',icon:<StudioIcon name="triangle-play"/>},
   {key:'translate',icon:<StudioIcon name="translate"/>},
   {key:'subtitles',icon:<b>Aa</b>},
+  {key:'shorts',icon:<StudioIcon name="phone"/>},
  ];
  const base=frameLinks.newProject!;
  return <section className="db-card db-quick">

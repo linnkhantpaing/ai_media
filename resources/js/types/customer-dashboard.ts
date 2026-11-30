@@ -1,7 +1,7 @@
 import type {NotificationFeed} from '@/types/customer-notifications';
 
 export type DashboardMetric={total:number|null;used:number;reserved:number;available:number|null;exceeded:number};
-export type DashboardWorkflow='movie'|'translate'|'subtitles';
+export type DashboardWorkflow='movie'|'translate'|'subtitles'|'shorts';
 export type DashboardPlan={
  package:{id:number;name:string;code:string;type:string;version:number}|null;
  status:'active'|'expired'|'ended'|'cancelled'|'upcoming'|'replaced'|'none'|'suspended';

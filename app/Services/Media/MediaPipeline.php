@@ -137,6 +137,11 @@ class MediaPipeline
     public function generate(MediaRun $run): void
     {
         $this->check($run);
+        if (($run->settings['workflow'] ?? '') === 'shorts') {
+            $this->generateShorts($run);
+
+            return;
+        }
         $keys = $run->settings['output'] === 'srt' ? ['subtitles', 'verify', 'store'] : ($run->settings['mode'] === 'dub' ? ['voice', 'subtitles', 'render', 'verify', 'store'] : ['subtitles', 'render', 'verify', 'store']);
         if ($run->settings['mode'] === 'dub' && $run->settings['output'] !== 'srt' && $run->settings['keep_background'] && ! (in_array($run->settings['output'], ['mp3', 'wav'], true) && ($run->settings['audio_track'] ?? 'mix') === 'narration')) {
             array_unshift($keys, 'separate');
@@ -180,6 +185,45 @@ class MediaPipeline
                 'status' => 'completed', 'error_code' => null, 'output_path' => $result['video'],
                 'subtitle_path' => $result['subtitles'], 'audio_path' => $result['audio'] ?? null, 'metadata' => $metadata,
             ])->save();
+            $current->forceFill(['status' => 'completed', 'progress' => 100, 'finished_at' => now()])->save();
+            app(RetentionCleanup::class)->published($project);
+            app(UsageLedger::class)->settle($current);
+        });
+    }
+
+    /** Shorts export: every included clip becomes its own MP4 with a poster; the first clip is the project video. */
+    private function generateShorts(MediaRun $run): void
+    {
+        $existing = $run->stages ?? [];
+        $stages = [];
+        foreach (['render', 'verify', 'store'] as $key) {
+            $stages[$key] = $existing[$key] ?? 'waiting';
+        }
+        $run->forceFill(['stages' => $stages, 'stage' => 'queued', 'progress' => 0, 'artifacts' => [...($run->artifacts ?? []), 'stage_progress' => 0]])->save();
+        $clips = app(ShortsRenderer::class)->render($run, $this->directory($run),
+            fn (string $stage, bool $done = false, int $percent = 0) => $this->stage($run, $stage, $done, $percent), fn () => $this->cancelled($run));
+        $this->check($run);
+        $this->stage($run, 'store');
+        $storage = app(MediaStorage::class);
+        $project = $run->project;
+        foreach ($clips as $index => $clip) {
+            $storage->publish($project, $clip['path'], 'video/mp4');
+            $storage->publish($project, $clip['poster'], 'image/jpeg');
+            $this->stage($run, 'store', false, (int) floor(($index + 1) / count($clips) * 100));
+        }
+        $this->stage($run, 'store', true);
+        $this->check($run);
+        DB::transaction(function () use ($run, $clips): void {
+            $current = MediaRun::lockForUpdate()->findOrFail($run->id);
+            $project = MediaProject::lockForUpdate()->findOrFail($run->media_project_id);
+            if ($current->cancel_requested || $project->active_run_id !== $current->id) {
+                throw new MediaFailure('cancelled');
+            }
+            $metadata = $project->metadata;
+            $metadata['shorts'] = $clips;
+            $metadata['output'] = ['format' => 'shorts', 'count' => count($clips), 'width' => $clips[0]['width'], 'height' => $clips[0]['height'],
+                'duration' => round(array_sum(array_column($clips, 'duration')), 2), 'bytes' => array_sum(array_column($clips, 'bytes')), 'segments' => count($clips)];
+            $project->forceFill(['status' => 'completed', 'error_code' => null, 'output_path' => $clips[0]['path'], 'subtitle_path' => null, 'audio_path' => null, 'metadata' => $metadata])->save();
             $current->forceFill(['status' => 'completed', 'progress' => 100, 'finished_at' => now()])->save();
             app(RetentionCleanup::class)->published($project);
             app(UsageLedger::class)->settle($current);

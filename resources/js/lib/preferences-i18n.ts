@@ -35,7 +35,7 @@ const words={
  defaultCreationType:['Default creation type','Default ဖန်တီးမှုပုံစံ','ประเภทการสร้างเริ่มต้น'],
  movie:['Summarize','အနှစ်ချုပ်','สรุป'],
  translate:['Translate','ဘာသာပြန်','แปล'],
- subtitles:['Subtitles','စာတန်းထိုး','คำบรรยาย'],
+ subtitles:['Subtitles','စာတန်းထိုး','คำบรรยาย'],shorts:['Shorts Maker','Shorts Maker','Shorts Maker'],
  movieLong:['Summarize a Long Movie','ဇာတ်ကားရှည် အနှစ်ချုပ်','สรุปภาพยนตร์ยาว'],
  translateLong:['Translate an Existing Recap','Recap ဘာသာပြန်','แปลวิดีโอสรุป'],
  narrationLanguage:['Narration language','ဇာတ်ကြောင်းပြော ဘာသာ','ภาษาบรรยาย'],

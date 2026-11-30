@@ -75,7 +75,7 @@ class CustomerDashboard
         return [
             ...collect($overview)->only(['package', 'status', 'expiring', 'start', 'end', 'days_left', 'next', 'pending_payment', 'processing', 'videos', 'storage', 'jobs', 'testing'])->all(),
             // included / locked (shown with an upgrade prompt) / hidden, as the Admin set it on the plan.
-            'workflows' => collect(['movie', 'translate', 'subtitles'])->mapWithKeys(fn (string $key) => [$key => $workflows[$key]['access'] ?? 'included'])->all(),
+            'workflows' => collect(['movie', 'translate', 'subtitles', 'shorts'])->mapWithKeys(fn (string $key) => [$key => $workflows[$key]['access'] ?? 'included'])->all(),
             'preset' => $preset ? ['id' => $preset->id, 'name' => $preset->name] : null,
         ];
     }
@@ -318,7 +318,7 @@ class CustomerDashboard
         $settings = $project->settings ?? [];
 
         return ['id' => $project->id, 'title' => $project->title,
-            'type' => ($settings['mode'] ?? 'subs') === 'subs' ? 'subtitles' : (($settings['workflow'] ?? 'movie') === 'translate' ? 'translate' : 'movie'),
+            'type' => ($settings['workflow'] ?? '') === 'shorts' ? 'shorts' : (($settings['mode'] ?? 'subs') === 'subs' ? 'subtitles' : (($settings['workflow'] ?? 'movie') === 'translate' ? 'translate' : 'movie')),
             'poster' => ($project->metadata['poster'] ?? false) ? route('media.file', [$project->id, 'poster'], false) : null,
             'source' => $project->source_type === 'youtube' ? 'youtube' : 'upload'];
     }

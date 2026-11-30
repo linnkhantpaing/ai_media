@@ -50,9 +50,9 @@ class UsageLedger
         $settings = [...$saved, ...$settings];
         $mode = $settings['mode'] ?? 'subs';
         $output = $settings['output'] ?? 'burn';
-        $movie = ($settings['workflow'] ?? '') === 'movie';
+        $named = in_array($settings['workflow'] ?? '', ['movie', 'shorts'], true);
         $required = ['usage' => $project->source_type === 'youtube' ? 'youtube' : 'local',
-            ($movie ? 'settings.workflow' : 'settings.mode') => $movie ? 'movie' : $mode,
+            ($named ? 'settings.workflow' : 'settings.mode') => $named ? $settings['workflow'] : $mode,
             'settings.output' => in_array($output, ['mp3', 'wav'], true) ? 'audio' : ($output === 'srt' ? 'srt' : 'mp4')];
         if ($mode === 'dub' && ($settings['keep_background'] ?? false) && ! (in_array($output, ['mp3', 'wav'], true) && ($settings['audio_track'] ?? 'mix') === 'narration')) {
             $required['settings.keep_background'] = 'keep_background';
@@ -69,7 +69,7 @@ class UsageLedger
             $extra['settings.target_seconds'] = [$snapshot['name'].' allows recaps up to '.$this->minutes($rule['max_target_seconds']).' minutes. Upgrade your plan in Billing & Payments for longer recaps.'];
         }
         $labels = ['youtube' => 'YouTube Import', 'local' => 'Local Video', 'movie' => 'Summarize a Long Movie', 'subs' => 'Subtitles', 'dub' => 'Translate an Existing Recap', 'audio' => 'Audio Export', 'mp4' => 'MP4 Video', 'srt' => 'SRT/ASS Subtitles', 'keep_background' => 'Keep Music & Effects',
-            'subtitle_style' => 'Subtitle Styling', 'cover_subtitles' => 'Cover Original Subtitles', 'layout' => 'Aspect Ratio & Fill'];
+            'subtitle_style' => 'Subtitle Styling', 'cover_subtitles' => 'Cover Original Subtitles', 'layout' => 'Aspect Ratio & Fill', 'shorts' => 'Shorts Maker'];
         $errors = [];
         foreach ($required as $field => $feature) {
             if (! $features[$feature]) {
@@ -232,7 +232,7 @@ class UsageLedger
                 $rule = PackageCatalog::workflows($definition)[$workflow];
                 $label = PackageCatalog::LABELS[$workflow];
                 if ($rule['access'] !== 'included') {
-                    throw ValidationException::withMessages([$workflow === 'movie' ? 'settings.workflow' : 'settings.mode' => [($snapshot['name'] ?? 'Your plan').' does not include '.$label.'. Upgrade your plan in Billing & Payments to use it.']]);
+                    throw ValidationException::withMessages([in_array($workflow, ['movie', 'shorts'], true) ? 'settings.workflow' : 'settings.mode' => [($snapshot['name'] ?? 'Your plan').' does not include '.$label.'. Upgrade your plan in Billing & Payments to use it.']]);
                 }
                 if ($seconds > ($definition['max_video_seconds'] ?? 0)) {
                     $this->invalid('The video exceeds the maximum duration for this package.');

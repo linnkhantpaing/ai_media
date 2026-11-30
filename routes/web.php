@@ -16,6 +16,7 @@ use App\Http\Controllers\MediaToolsController;
 use App\Http\Controllers\OperationsController;
 use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\RecapStudioController;
+use App\Http\Controllers\ShortsController;
 use App\Http\Middleware\EnsureCustomerAccess;
 use App\Http\Middleware\EnsurePlatformAvailable;
 use Illuminate\Support\Facades\Route;
@@ -93,6 +94,7 @@ Route::middleware(['auth:web', EnsureCustomerAccess::class, 'auth.session', Ensu
         Route::post('/complete', [MediaProjectController::class, 'complete'])->name('media.complete');
         Route::patch('/', [MediaProjectController::class, 'update'])->name('media.update');
         Route::delete('/', [MediaProjectController::class, 'destroy'])->name('media.destroy');
+        Route::get('/shorts/{index}/{kind}', [ShortsController::class, 'file'])->whereNumber('index')->whereIn('kind', ['video', 'poster'])->name('media.shorts.file');
         Route::get('/files/{kind}', [MediaProjectController::class, 'file'])->whereIn('kind', ['source', 'poster', 'video', 'audio', 'subtitles', 'styledSubtitles'])->name('media.file');
         Route::post('/previews', [MediaToolsController::class, 'createPreview'])->middleware('throttle:media-previews')->name('media.preview.create');
         Route::get('/previews/{preview}', [MediaToolsController::class, 'preview'])->whereUuid('preview')->name('media.preview.status');
@@ -107,6 +109,7 @@ Route::middleware(['auth:web', EnsureCustomerAccess::class, 'auth.session', Ensu
             Route::post('/retry', [MediaProjectController::class, 'retry'])->name('media.retry');
             Route::post('/cancel', [MediaProjectController::class, 'cancel'])->name('media.cancel');
             Route::patch('/scenes', [RecapStudioController::class, 'scenes'])->name('media.scenes');
+            Route::patch('/shorts', [ShortsController::class, 'update'])->name('media.shorts.update');
             Route::patch('/script', [MediaProjectController::class, 'script'])->name('media.script');
         });
     });

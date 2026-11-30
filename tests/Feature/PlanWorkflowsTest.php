@@ -236,7 +236,7 @@ class PlanWorkflowsTest extends TestCase
         $this->assign($this->definition(['movie' => ['access' => 'locked'], 'translate' => ['access' => 'hidden'], 'subtitles' => ['access' => 'included', 'minutes' => 30]], ['watermark' => true]));
         $this->actingAs($this->customer)->get('/projects/new')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('workflows.movie.access', 'locked')->where('workflows.translate.access', 'hidden')->where('workflows.subtitles.available', 1800)->where('watermark', true));
-        $this->get('/')->assertInertia(fn (Assert $page) => $page->where('dashboard.plan.workflows', ['movie' => 'locked', 'translate' => 'hidden', 'subtitles' => 'included']));
+        $this->get('/')->assertInertia(fn (Assert $page) => $page->where('dashboard.plan.workflows', ['movie' => 'locked', 'translate' => 'hidden', 'subtitles' => 'included', 'shorts' => 'locked']));
 
         $run = $this->mediaRun(['mode' => 'subs']);
         app(UsageLedger::class)->reserve($run);

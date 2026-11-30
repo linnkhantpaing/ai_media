@@ -45,7 +45,7 @@ class StudioPreferences
 
         return [
             $prefix => ['required', 'array'],
-            $prefix.'.workflow' => ['required', Rule::in(['movie', 'translate', 'subtitles'])],
+            $prefix.'.workflow' => ['required', Rule::in(['movie', 'translate', 'subtitles', 'shorts'])],
             $prefix.'.narration_lang' => ['required', Rule::in($languages)],
             $prefix.'.subtitle_lang' => ['required', Rule::in([...$languages, 'same'])],
             $prefix.'.target_seconds' => ['required', 'integer', 'between:30,3600'],

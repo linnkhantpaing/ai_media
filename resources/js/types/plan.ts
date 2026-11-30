@@ -5,7 +5,7 @@ export type PlanOverview={
  package:PersonalPackage|null;status:string;expiring:boolean;start:string|null;end:string|null;days_left:number;
  next:{package:PersonalPackage;start:string;end:string}|null;pending_payment:boolean;testing:boolean;updated_at:string;
  processing:PlanMetric;videos:PlanMetric;storage:PlanMetric;features:Record<string,boolean>;
- workflows:Record<'movie'|'translate'|'subtitles',PlanWorkflow>|null;credits:number;watermark:boolean;
+ workflows:Record<'movie'|'translate'|'subtitles'|'shorts',PlanWorkflow>|null;credits:number;watermark:boolean;
  jobs:{running:number;queued:number;concurrency:number|null;queue_limit:number|null};
  limits:{duration:number|null;upload:number|null;retention_days:number|null;cleanup_enabled:boolean};
 };

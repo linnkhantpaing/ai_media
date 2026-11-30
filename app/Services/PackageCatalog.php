@@ -20,7 +20,7 @@ class PackageCatalog
      * an Existing Recap (narrated) and "subs" is Subtitles. "srt" covers the
      * SRT and styled ASS subtitle files.
      */
-    public const FEATURES = ['local', 'youtube', 'movie', 'subs', 'dub', 'mp4', 'srt', 'audio', 'script_edit', 'voice_preview', 'video_preview', 'subtitle_style', 'cover_subtitles', 'layout', 'keep_background'];
+    public const FEATURES = ['local', 'youtube', 'movie', 'subs', 'dub', 'mp4', 'srt', 'audio', 'script_edit', 'voice_preview', 'video_preview', 'subtitle_style', 'cover_subtitles', 'layout', 'keep_background', 'shorts'];
 
     /**
      * Complete feature map for a package definition. Definitions published
@@ -44,12 +44,12 @@ class PackageCatalog
     }
 
     /** Studio workflows and the package feature flag each one maps to. */
-    public const WORKFLOWS = ['movie' => 'movie', 'translate' => 'dub', 'subtitles' => 'subs'];
+    public const WORKFLOWS = ['movie' => 'movie', 'translate' => 'dub', 'subtitles' => 'subs', 'shorts' => 'shorts'];
 
     /** included: usable · locked: shown with an upgrade prompt · hidden: not offered. */
     public const ACCESS = ['included', 'locked', 'hidden'];
 
-    public const LABELS = ['movie' => 'Summarize a Long Movie', 'translate' => 'Translate an Existing Recap', 'subtitles' => 'Subtitles'];
+    public const LABELS = ['movie' => 'Summarize a Long Movie', 'translate' => 'Translate an Existing Recap', 'subtitles' => 'Subtitles', 'shorts' => 'Shorts Maker'];
 
     /**
      * Per-workflow rules. "minutes" is that workflow's own allowance per period
@@ -78,8 +78,8 @@ class PackageCatalog
     /** Which workflow a set of Studio settings runs. */
     public static function workflowOf(array $settings): string
     {
-        if (($settings['workflow'] ?? '') === 'movie') {
-            return 'movie';
+        if (in_array($settings['workflow'] ?? '', ['movie', 'shorts'], true)) {
+            return $settings['workflow'];
         }
 
         return ($settings['mode'] ?? 'subs') === 'dub' ? 'translate' : 'subtitles';

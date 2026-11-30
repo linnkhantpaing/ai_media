@@ -6,10 +6,10 @@ export const renderDefaults:MediaSettings={mode:'dub',source_lang:'auto',output:
 /** Recap Studio V1 starting values. Mirrors App\Services\StudioPreferences::STARTING. */
 export const studioStart={workflow:'movie' as const,narration_lang:'my',subtitle_lang:'same',target_seconds:600,narration_style:'storyteller',story_order:'chronological',spoilers:'include',custom_style:'',character_focus:'',instructions:'',name_dictionary:[],voice_delivery:'storyteller',voice_pitch:0,subtitle_font:'Padauk',subtitle_size:0,subtitle_bold:false,subtitle_outline:2,subtitle_shadow:1,subtitle_background:false,subtitle_position:'bottom',subtitle_opacity:.5,quality:'source',fit_script_to_speed:true};
 
-export type Workflow='movie'|'translate'|'subtitles';
+export type Workflow='movie'|'translate'|'subtitles'|'shorts';
 export const workflows:Workflow[]=['movie','translate','subtitles'];
 /** Package feature that allows each creation workflow. */
-export const workflowFeature={movie:'movie',translate:'dub',subtitles:'subs'} as const;
+export const workflowFeature={movie:'movie',translate:'dub',subtitles:'subs',shorts:'shorts'} as const;
 export const outputFeature={burn:'mp4',srt:'srt',mp3:'audio',wav:'audio'} as const;
 
 export const narrationLanguages=['my','en','th','zh','hi','ko','ja','es','id','vi'] as const;
@@ -34,10 +34,10 @@ export function subtitleLookOf(values:SubtitleLook):SubtitleLookKey{
 }
 
 /** Outputs that make sense for a workflow: narration exports audio, subtitles export SRT. */
-export function outputsFor(workflow:Workflow):StudioPreferenceValues['output'][]{return workflow==='subtitles'?['burn','srt']:['burn','mp3','wav'];}
+export function outputsFor(workflow:Workflow):StudioPreferenceValues['output'][]{return workflow==='shorts'?['burn']:workflow==='subtitles'?['burn','srt']:['burn','mp3','wav'];}
 
 /** Keeps the mode and output consistent after the workflow changes. */
 export function withWorkflow(values:StudioPreferenceValues,workflow:Workflow):StudioPreferenceValues{
  const output=outputsFor(workflow).includes(values.output)?values.output:'burn';
- return {...values,workflow,mode:workflow==='subtitles'?'subs':'dub',output};
+ return {...values,workflow,mode:workflow==='subtitles'||workflow==='shorts'?'subs':'dub',output};
 }

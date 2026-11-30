@@ -1,6 +1,6 @@
 export interface NameDictionaryEntry { original: string; translated: string; pronunciation?: string; type?: 'character'|'place'|'term'|'other'; language?: string; note?: string }
 export interface MediaSettings {
-    fit_script_to_speed?:boolean; workflow?:'movie'|'translate'|'subtitles'; narration_lang?:string; subtitle_lang?:string; target_seconds?:number;
+    fit_script_to_speed?:boolean; workflow?:'movie'|'translate'|'subtitles'|'shorts'; narration_lang?:string; subtitle_lang?:string; target_seconds?:number;
     narration_style?:string; story_order?:string; spoilers?:string; custom_style?:string; character_focus?:string; instructions?:string;
     name_dictionary?:NameDictionaryEntry[]; voice_delivery?:string; voice_pitch?:number;
     subtitle_font?:string; subtitle_size?:number; subtitle_bold?:boolean; subtitle_outline?:number; subtitle_shadow?:number;
@@ -11,7 +11,13 @@ export interface MediaSettings {
     keep_background: boolean; background_volume: number; cover_mode: 'off' | 'manual';
     cover_style: 'smart_blur' | 'dark_box' | 'blur_strip'; cover_top: number; cover_height: number;
     subtitle_color: string; subtitle_lift: number; max_video_speed: number;
+    shorts_count?:number; shorts_length?:'short'|'medium'|'long'; shorts_framing?:'smart'|'center'|'blur'; caption_style?:CaptionStyle; caption_lang?:string;
+    caption_title?:boolean; caption_words?:boolean; caption_position?:'upper'|'middle'|'lower'; caption_color?:string; caption_size?:number; caption_case?:'upper'|'normal';
 }
+export type CaptionStyle='pop'|'karaoke'|'bounce'|'neon'|'marker'|'typewriter'|'comic'|'minimal';
+export interface ShortBeat { start:number; end:number; text:string; highlight?:string }
+export interface ShortClip extends MediaLine { title?:string; hook?:string; score?:number; focus_x?:number; beats?:ShortBeat[] }
+export interface ShortExport { index:number; title:string; start:number; end:number; duration:number; bytes:number; width:number; height:number; video:string; poster:string; download:string }
 export interface MediaLine { scene_id?: string; audio_muted?:boolean; subtitle_hidden?:boolean; index: number; start: number; end: number; source_text: string; text: string; subtitle_text?:string; planned_duration?:number; included?:boolean; locked?:boolean; note?:string }
 export interface MediaProject {
     narrationFitReady?:boolean; scriptRevision?:string; id: string; title: string; filename: string; bytes: number; uploadedBytes: number;
@@ -20,12 +26,12 @@ export interface MediaProject {
     sourceType: 'upload' | 'youtube'; sourceUrl: string | null;
     import: { stage: string; downloadedBytes: number; cancelRequested: boolean } | null;
     metadata: { duration: number; width: number; height: number; aspect: string; audio: boolean; poster: boolean; output?: { format?: string; duration?: number; bytes: number; width?: number; height?: number; segments: number } } | null;
-    settings: MediaSettings; lines: MediaLine[]; updatedAt: string; hasOutput: boolean; hasAudio: boolean; hasSubtitles: boolean; previewBusy: boolean; latestPreview: MediaPreview | null;
+    settings: MediaSettings; lines: MediaLine[]; shorts?: ShortExport[]; updatedAt: string; hasOutput: boolean; hasAudio: boolean; hasSubtitles: boolean; previewBusy: boolean; latestPreview: MediaPreview | null;
     run: { id: string; status: string; phase: string; stage: string; progress: number; stageProgress?:number; stages: Record<string, string>; errorCode: string | null; cancelRequested: boolean } | null;
-    links: Record<'scenes' | 'styledSubtitles' | 'status' | 'upload' | 'complete' | 'update' | 'destroy' | 'uploadPage' | 'setup' | 'analysis' | 'start' | 'generate' | 'script' | 'retry' | 'cancel' | 'reopen' | 'importRetry' | 'importCancel' | 'source' | 'poster' | 'video' | 'audio' | 'previews' | 'subtitles', string>;
+    links: Record<'scenes' | 'styledSubtitles' | 'status' | 'upload' | 'complete' | 'update' | 'destroy' | 'uploadPage' | 'setup' | 'analysis' | 'start' | 'generate' | 'script' | 'retry' | 'cancel' | 'reopen' | 'importRetry' | 'importCancel' | 'source' | 'poster' | 'video' | 'audio' | 'previews' | 'subtitles' | 'shorts', string>;
 }
 export interface MediaPageProps {
-    testingMode?:boolean; features?:Record<string,boolean>|null; workflows?:Record<'movie'|'translate'|'subtitles',StudioWorkflowRule>|null; watermark?:boolean; maxResolution?:number|null; planActive?:boolean; billingUrl?:string; personalDefaults?:Partial<MediaSettings>; startPreset?:{id:number;name:string}|null; studioDefaults?:MediaSettings; initialProject: MediaProject | null; recentProjects?: MediaProject[];
+    testingMode?:boolean; features?:Record<string,boolean>|null; workflows?:Record<'movie'|'translate'|'subtitles'|'shorts',StudioWorkflowRule>|null; watermark?:boolean; maxResolution?:number|null; planActive?:boolean; billingUrl?:string; personalDefaults?:Partial<MediaSettings>; startPreset?:{id:number;name:string}|null; studioDefaults?:MediaSettings; initialProject: MediaProject | null; recentProjects?: MediaProject[];
     runtime: { mediaReady: boolean; aiReady: boolean; backgroundSeparation: boolean; voices: string[]; youtubeReady: boolean };
     limits: { bytes: number; duration: number; chunkBytes: number };
     storage: { disk: string; ready: boolean; used: number; limit: number };

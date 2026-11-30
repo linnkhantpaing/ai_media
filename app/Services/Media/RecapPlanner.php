@@ -85,6 +85,12 @@ class RecapPlanner
         if ($progress) {
             $progress('transcribe', true);
         }
+        if (($settings['workflow'] ?? '') === 'shorts') {
+            $clips = app(ShortsPlanner::class)->plan($run, $catalog, $source, $directory, $check, $progress);
+            $run->forceFill(['lines' => $clips, 'artifacts' => [...($run->artifacts ?? []), 'plan_complete' => true]])->save();
+
+            return $clips;
+        }
         if ($progress) {
             $progress('context');
         }
