@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PaymentSettingsController;
 use App\Http\Controllers\Admin\ProcessingReportController;
+use App\Http\Controllers\Admin\ProfitLossController;
 use App\Http\Controllers\Admin\RevenueController;
 use App\Http\Controllers\Admin\ScheduledTaskController;
 use App\Http\Controllers\Admin\SubscriptionController;
@@ -52,6 +53,17 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/reports/ai-costs', [AiCostController::class, 'index'])->name('costs.index');
         Route::get('/reports/ai-costs/projects/{project}', [AiCostController::class, 'project'])->whereUuid('project')->middleware('throttle:60,1')->name('costs.project');
         Route::put('/reports/ai-costs/settings', [AiCostController::class, 'saveSettings'])->middleware('throttle:20,1')->name('costs.settings');
+        Route::prefix('reports/profit-loss')->name('profit.')->controller(ProfitLossController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::middleware('throttle:30,1')->group(function (): void {
+                Route::post('/expenses', 'storeExpense')->name('expenses.store');
+                Route::put('/expenses/{expense}', 'updateExpense')->whereNumber('expense')->name('expenses.update');
+                Route::delete('/expenses/{expense}', 'destroyExpense')->whereNumber('expense')->name('expenses.destroy');
+                Route::put('/shares', 'saveShares')->name('shares');
+                Route::post('/payouts', 'storePayout')->name('payouts.store');
+                Route::delete('/payouts/{payout}', 'destroyPayout')->whereNumber('payout')->name('payouts.destroy');
+            });
+        });
         Route::get('/reports/revenue', [RevenueController::class, 'index'])->name('revenue.index');
         Route::get('/reports/revenue/export', [RevenueController::class, 'export'])->middleware('throttle:10,1')->name('revenue.export');
         Route::get('/reports/revenue/{type}/{entry}', [RevenueController::class, 'show'])->whereIn('type', ['payment', 'refund'])->whereNumber('entry')->name('revenue.show');
