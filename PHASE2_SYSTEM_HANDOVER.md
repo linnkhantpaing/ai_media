@@ -1232,3 +1232,24 @@ A fourth Studio workflow, `workflow = shorts` (mode `subs`, output `burn`), in t
 - **Settings keys**: `shorts_count, shorts_length, shorts_framing, caption_style, caption_lang, caption_title, caption_words, caption_position, caption_color, caption_size, caption_case`.
 - **Plans**: `PackageCatalog` has a `shorts` feature and workflow (label "Shorts Maker"). Packages saved before this show Shorts as **locked** until Admin sets it to Included with minutes in Admin → Packages. Minutes are charged on the source duration when the clips are ready, like the other workflows.
 - **UI**: `components/shorts-studio.tsx` (CaptionStage mirrors the ASS look with CSS; style gallery with live demos; clip cards with a synced live caption preview; results grid with download / download all), `lib/shorts-i18n.ts`, `css/shorts.css`. Quick Start has a Shorts tile.
+
+## Implemented checkpoint - 2026-11-30: Media Library (Version 2)
+
+- **What**: a customer page (`/library`, `pages/library/index.tsx`) for finding source videos in one place. Tabs: Trending (worldwide mix or one country), Movies, Series & Drama, Anime, Football, Dhamma, Best Recaps, Free Classics, Saved. Each tab has a Hot carousel (the top 6 by views on page 1), Editor's Picks, and a grid with infinite scroll. The detail drawer plays the video in a no-cookie embed. Save keeps a to-do status (todo/progress/done) and a note. Send to Studio is also in the drawer.
+- **Sources**: YouTube Data API v3 (key set by Admin, stored encrypted in `media_library_settings.youtube_key`) and the Internet Archive feature-film collection (public domain, no key). TMDB is deliberately not used (licence). `YouTubeUrl`/`YouTubeDownloader` accept `archive.org/details|embed/{id}`. yt-dlp imports it with the `archive.org` extractor.
+- **Quota**:
+  - `LibraryCatalog` caches every list for 6–24 h and keeps a 7-day stale copy, served when the quota runs out (`library-quota-out:{Pacific day}`).
+  - Cost: search = 100 units; trending charts, channel uploads and video details = 1 unit each.
+  - Dhamma and Best Recaps use Admin channels' uploads instead of searches.
+  - `library:prewarm` (Scheduled Tasks → `library`, 02:30) pre-loads every tab nightly.
+- **Plan checks**: `MediaLibrary::plan()` and `blocker()` give, per workflow, `no_plan` / `not_included` / `too_long` / `no_minutes`. Cards, the drawer table and the send dialog show the same result, and `send()` re-checks on the server. Sending reuses `YouTubeImports::initialize` and dispatches `ImportYouTubeVideo`, with the workflow and mode preset. A saved item moves to In progress, and to Done when its project completes.
+- **Admin**: Settings → Media Library (`admin/media-library.tsx`):
+  - YouTube key (masked; Test connection) with quota and cache-hit meters.
+  - Tabs & keywords: on/off, order, length, country.
+  - Channels: lookup by link or @handle.
+  - Editor's Picks: lookup a video link, choose the tab, add a label.
+  - Hidden videos and channels.
+  - Weekly usage: top searches and most sent to Studio.
+  - One revision-checked PUT; every change is written to the audit log (`library.*`).
+- **CSP**: production allows `i.ytimg.com`, `yt3.ggpht.com` and `*.archive.org` images, plus `youtube-nocookie.com`/`archive.org` frames. The iframe sends `strict-origin-when-cross-origin`, because the app's Referrer-Policy is `no-referrer`.
+- **Tests**: `tests/Feature/MediaLibraryTest.php`.

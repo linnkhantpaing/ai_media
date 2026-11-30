@@ -140,6 +140,9 @@ Admin login: `https://testing.your-domain.com/admin/login`
 6. System Project Defaults
 7. Packages — Free Trial, Paid, Top-up
 8. Reports → AI & Storage Costs → Prices & Rates — token စျေး၊ R2 စျေး၊ USD→MMK, THB→MMK
+9. Settings → Media Library — YouTube Data API key ထည့် → Test connection
+   (Google Cloud → APIs & Services → "YouTube Data API v3" ဖွင့် → Credentials → API key → YouTube Data API v3 သာ ခွင့်ပြု)။
+   Key မထည့်ရသေးလည်း Free Classics (archive.org) tab သုံးလို့ရသည်။ ညတိုင်း `library:prewarm` က tab များကို ကြိုဖွင့်ထားသည်။
 
 ---
 

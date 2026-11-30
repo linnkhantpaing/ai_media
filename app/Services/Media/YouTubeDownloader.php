@@ -19,7 +19,7 @@ class YouTubeDownloader
 
     public function inspect(string $url, string $directory, callable $cancelled): array
     {
-        $output = $this->execute([...$this->base(), '--format', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]', '--format-sort', 'vcodec:h264,acodec:aac', '--skip-download', '--dump-single-json', '--', $this->url($url)], $directory, $cancelled, timeout: 120);
+        $output = $this->execute([...$this->base($url), '--format', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]', '--format-sort', 'vcodec:h264,acodec:aac', '--skip-download', '--dump-single-json', '--', $this->url($url)], $directory, $cancelled, timeout: 120);
         try {
             $info = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
@@ -42,7 +42,7 @@ class YouTubeDownloader
             throw new MediaFailure('too_large');
         }
 
-        return ['title' => mb_substr((string) ($info['title'] ?? 'YouTube video'), 0, 250), 'duration' => $duration, 'parts' => max(1, count($info['requested_formats'] ?? []))];
+        return ['title' => mb_substr((string) ($info['title'] ?? 'Video'), 0, 250), 'duration' => $duration, 'parts' => max(1, count($info['requested_formats'] ?? []))];
     }
 
     public function download(string $url, string $directory, callable $progress, callable $cancelled, int $parts = 1): string
@@ -51,7 +51,7 @@ class YouTubeDownloader
         $fractions = [];
         $lastPercent = 0;
         $this->execute([
-            ...$this->base(), '--newline', '--progress', '--progress-delta', '1',
+            ...$this->base($url), '--newline', '--progress', '--progress-delta', '1',
             '--progress-template', 'download:{"stage":"download","file":%(progress.filename)j,"bytes":%(progress.downloaded_bytes)j,"total":%(progress.total_bytes)j,"estimate":%(progress.total_bytes_estimate)j,"status":%(progress.status)j}',
             '--max-filesize', (string) app(StorageSettings::class)->limits()['max_bytes'],
             '--match-filters', '!is_live & duration <= '.app(StorageSettings::class)->limits()['max_duration'],
@@ -92,7 +92,7 @@ class YouTubeDownloader
         return is_string($configured) && is_file($configured) ? $configured : (new ExecutableFinder)->find('node');
     }
 
-    private function base(): array
+    private function base(string $url = ''): array
     {
         if (! $this->available()) {
             throw new MediaFailure('youtube_tools_missing');
@@ -100,7 +100,7 @@ class YouTubeDownloader
 
         return [
             '--ignore-config', '--no-plugin-dirs', '--no-cache-dir', '--no-playlist',
-            '--use-extractors', 'youtube', '--encoding', 'utf-8', '--no-colors',
+            '--use-extractors', YouTubeUrl::isArchive((string) YouTubeUrl::normalize($url)) ? 'archive.org' : 'youtube', '--encoding', 'utf-8', '--no-colors',
             '--socket-timeout', '20', '--retries', '2', '--fragment-retries', '2', '--extractor-retries', '1',
             '--js-runtimes', 'node:'.$this->node(), '--ffmpeg-location', dirname(config('media.ffmpeg')),
         ];

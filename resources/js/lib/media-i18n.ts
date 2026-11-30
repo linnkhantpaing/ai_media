@@ -17,7 +17,7 @@ const words = {
     importCancelled: ['Video import cancelled', 'ဗီဒီယိုယူခြင်းကို ရပ်ထားပါပြီ', 'ยกเลิกการนำเข้าแล้ว'],
     retryImport: ['Retry Import', 'ဗီဒီယိုပြန်ယူရန်', 'ลองนำเข้าอีกครั้ง'],
     cancelImport: ['Cancel Import', 'ဗီဒီယိုယူခြင်း ရပ်ရန်', 'ยกเลิกการนำเข้า'],
-    invalid_youtube_url: ['Enter a valid YouTube video or Shorts link.', 'မှန်ကန်သော YouTube video သို့မဟုတ် Shorts လင့်ခ်ကို ထည့်ပါ။', 'กรุณาใส่ลิงก์วิดีโอ YouTube หรือ Shorts ที่ถูกต้อง'],
+    invalid_youtube_url: ['Enter a valid YouTube video, Shorts or archive.org link.', 'မှန်ကန်သော YouTube video၊ Shorts သို့မဟုတ် archive.org လင့်ခ်ကို ထည့်ပါ။', 'กรุณาใส่ลิงก์วิดีโอ YouTube, Shorts หรือ archive.org ที่ถูกต้อง'],
     youtube_tools_missing: ['YouTube import is not available on this server yet. You can choose a local video.', 'ဤဆာဗာတွင် YouTube မှဗီဒီယိုယူခြင်း မရနိုင်သေးပါ။ စက်ထဲမှ ဗီဒီယိုကို ရွေးတင်နိုင်ပါသည်။', 'เซิร์ฟเวอร์ยังไม่พร้อมนำเข้าจาก YouTube คุณสามารถเลือกวิดีโอจากอุปกรณ์ได้'],
     youtube_unavailable: ['This video could not be imported. It may be unavailable or require sign-in. Retry, or upload the video from your device.', 'ဤဗီဒီယိုကို ယူ၍မရပါ။ မရနိုင်တော့ခြင်း သို့မဟုတ် ဝင်ရောက်ခွင့်လိုအပ်ခြင်း ဖြစ်နိုင်သည်။ ပြန်ကြိုးစားပါ သို့မဟုတ် စက်ထဲမှဖိုင်ကို တင်ပါ။', 'นำเข้าวิดีโอนี้ไม่ได้ อาจไม่พร้อมใช้งานหรือต้องเข้าสู่ระบบ กรุณาลองใหม่หรืออัปโหลดจากอุปกรณ์'],
     youtube_live: ['Live streams and upcoming videos are not supported.', 'Live နှင့် မထုတ်လွှင့်ရသေးသော ဗီဒီယိုများကို ထည့်၍မရပါ။', 'ไม่รองรับการถ่ายทอดสดและวิดีโอที่ยังไม่เผยแพร่'],

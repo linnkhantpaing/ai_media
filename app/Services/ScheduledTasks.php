@@ -27,6 +27,7 @@ class ScheduledTasks
         'notifications' => ['command' => 'notifications:sync', 'arguments' => [], 'shell' => 'php artisan notifications:sync', 'cron' => '* * * * *', 'timeout' => 300],
         'usage' => ['command' => 'usage:reconcile', 'arguments' => [], 'shell' => 'php artisan usage:reconcile', 'cron' => '*/5 * * * *', 'timeout' => 900],
         'cleanup' => ['command' => 'media:cleanup', 'arguments' => ['--scheduled' => true], 'shell' => 'php artisan media:cleanup --scheduled', 'cron' => '0 * * * *', 'timeout' => 3600],
+        'library' => ['command' => 'library:prewarm', 'arguments' => [], 'shell' => 'php artisan library:prewarm', 'cron' => '30 2 * * *', 'timeout' => 900],
         'ai_usage' => ['command' => null, 'arguments' => [], 'shell' => 'php artisan ai-usage:prune', 'cron' => '15 3 * * *', 'timeout' => 1800],
     ];
 

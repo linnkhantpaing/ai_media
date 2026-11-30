@@ -50,6 +50,7 @@ export const adminNavigation: AdminMenuGroup[] = [
             { key: 'defaults', icon: 'layers', label: { en: 'System Project Defaults', my: 'စနစ်၏ ပရောဂျက် မူလသတ်မှတ်ချက်', th: 'ค่าเริ่มต้นโปรเจกต์ของระบบ' } },
             { key: 'storage', icon: 'database', label: { en: 'Storage & Retention', my: 'သိမ်းဆည်းမှုနှင့် ထိန်းသိမ်းကာလ', th: 'พื้นที่เก็บและระยะเวลา' } },
             { key: 'paymentSettings', icon: 'credit-card', label: { en: 'Payment Configuration', my: 'ငွေပေးချေမှု သတ်မှတ်ချက်', th: 'ตั้งค่าการชำระเงิน' } },
+            { key: 'mediaLibrary', icon: 'library', label: { en: 'Media Library', my: 'မီဒီယာ စာကြည့်တိုက်', th: 'คลังสื่อ' } },
             { key: 'generalSettings', icon: 'sliders', label: { en: 'General Settings', my: 'အထွေထွေ သတ်မှတ်ချက်များ', th: 'การตั้งค่าทั่วไป' } },
         ],
     },

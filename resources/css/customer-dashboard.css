@@ -215,6 +215,8 @@ a.db-kpi:hover{transform:translateY(-2px);box-shadow:var(--db-raise),0 0 0 1px c
 .is-translate .db-quick-icon{border-radius:9px;background:color-mix(in srgb,var(--primary) 18%,transparent);color:var(--primary)}
 .is-translate .db-quick-icon svg{width:17px!important;height:17px!important;fill:none}
 .is-subtitles .db-quick-icon{background:none;color:#a9c7ff}
+.is-library .db-quick-icon{border-radius:9px;background:color-mix(in srgb,#FF8A3D 18%,transparent);color:#FF9F5A}
+.is-library .db-quick-icon svg{width:17px!important;height:17px!important;fill:none}
 .db-quick-icon b{font-size:17px;font-weight:800;letter-spacing:-.5px}
 .db-quick-tile.is-locked{opacity:.55;filter:grayscale(.5)}
 .db-quick-lock{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--surface) 80%,transparent)}

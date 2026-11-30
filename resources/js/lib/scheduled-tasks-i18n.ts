@@ -93,6 +93,8 @@ const words={
  task_cleanup:['Storage cleanup','Storage ရှင်းလင်းခြင်း','ล้างพื้นที่จัดเก็บ'],
  task_cleanup_hint:['Deletes expired videos and files from storage (R2) by the retention rules.','Retention စည်းမျဉ်းအတိုင်း သက်တမ်းကုန် ဗီဒီယိုနှင့် ဖိုင်များကို storage (R2) မှ ဖျက်သည်။','ลบวิดีโอและไฟล์ที่หมดอายุออกจากพื้นที่จัดเก็บ (R2) ตามกฎการเก็บรักษา'],
  task_ai_usage:['AI usage summary','AI အသုံးပြုမှု ပေါင်းခြင်း','สรุปการใช้ AI'],
+ task_library:['Media Library pre-load','Media Library ကြိုဖွင့်ခြင်း','โหลดคลังสื่อล่วงหน้า'],
+ task_library_hint:['Loads every Media Library tab overnight so customers rarely wait and YouTube quota is saved.','Customer များ မစောင့်ရစေရန်နှင့် YouTube quota သက်သာစေရန် Media Library tab အားလုံးကို ညတွင် ကြိုဖွင့်ထားသည်။','โหลดทุกแท็บของคลังสื่อตอนกลางคืน ลูกค้าแทบไม่ต้องรอและประหยัดโควตา YouTube'],
  task_ai_usage_hint:['Rolls AI call logs older than 90 days into daily totals for the cost report.','၉၀ ရက်ကျော် AI log များကို ကုန်ကျစရိတ် report အတွက် နေ့စဉ်စုစုပေါင်းအဖြစ် ပေါင်းသည်။','รวมบันทึกการเรียก AI ที่เก่ากว่า 90 วันเป็นยอดรายวันสำหรับรายงานต้นทุน'],
 } as const;
 export type ScheduledWord=keyof typeof words;

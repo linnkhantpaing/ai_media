@@ -10,6 +10,7 @@ use App\Http\Controllers\CustomerNotificationController;
 use App\Http\Controllers\CustomerPlanController;
 use App\Http\Controllers\CustomerQueueController;
 use App\Http\Controllers\CustomerSupportController;
+use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MediaProjectController;
 use App\Http\Controllers\MediaToolsController;
@@ -41,6 +42,15 @@ Route::post('/locale', LocaleController::class)->middleware('throttle:locale-swi
 
 Route::middleware(['auth:web', EnsureCustomerAccess::class, 'auth.session', EnsurePlatformAvailable::class])->group(function (): void {
     Route::get('/', [CustomerDashboardController::class, 'index'])->name('workspace');
+    Route::prefix('library')->name('library')->controller(LibraryController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::get('/feed', 'feed')->middleware('throttle:60,1')->name('.feed');
+        Route::get('/video/{source}/{id}', 'video')->middleware('throttle:60,1')->name('.video');
+        Route::post('/saved', 'save')->middleware('throttle:60,1')->name('.saved');
+        Route::patch('/saved', 'updateSaved')->middleware('throttle:60,1')->name('.saved.update');
+        Route::delete('/saved', 'removeSaved')->middleware('throttle:60,1')->name('.saved.remove');
+        Route::post('/send', 'send')->middleware('throttle:media-create')->name('.send');
+    });
     Route::get('/dashboard/live', [CustomerDashboardController::class, 'live'])->middleware('throttle:120,1')->name('dashboard.live');
     Route::get('/dashboard/usage', [CustomerDashboardController::class, 'usage'])->middleware('throttle:60,1')->name('dashboard.usage');
     Route::post('/dashboard/checklist/hide', [CustomerDashboardController::class, 'hideChecklist'])->middleware('throttle:20,1')->name('dashboard.checklist');

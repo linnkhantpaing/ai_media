@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'stop' | 'translate' | 'bar-chart' | 'reload' | 'sort' | 'grip' | 'lock' | 'book' | 'map-pin' | 'filter-clear' | 'volume' | 'volume-off' | 'eye-off' | 'move-up' | 'move-down' | 'scissors' | 'timeline' | 'undo' | 'redo' | 'reset' | 'reply' | 'smile' | 'chat' | 'paperclip' | 'archive' | 'filter' | 'bolt' | 'first-page' | 'last-page' | 'phone' | 'link' | 'gear' | 'globe' | 'image' | 'send' | 'wrench' | 'server' | 'cube' | 'folder-play' | 'triangle-play' | 'circle-x' | 'hourglass' | 'ban' | 'bank' | 'wallet' | 'star' | 'copy' | 'crown' | 'mail' | 'pause' | 'swap' | 'refresh' | 'users' | 'credit-card' | 'receipt' | 'chart' | 'home' | 'grid' | 'plus' | 'folder' | 'layers' | 'file' | 'clock' | 'loader' | 'check' | 'alert' | 'monitor' | 'jobs' | 'activity' | 'settings' | 'sliders' | 'key' | 'database' | 'chevrons' | 'chevron' | 'menu' | 'close' | 'search' | 'sun' | 'moon' | 'bell' | 'logout' | 'shield' | 'play' | 'download' | 'upload' | 'trash' | 'info' | 'arrow' | 'back' | 'mic' | 'captions' | 'sparkles' | 'edit' | 'eye' | 'more' | 'list' | 'calendar' | 'youtube' | 'headphones' | 'save';
+export type IconName = 'library' | 'bookmark' | 'flame' | 'landmark' | 'stack' | 'send-to' | 'external' | 'stop' | 'translate' | 'bar-chart' | 'reload' | 'sort' | 'grip' | 'lock' | 'book' | 'map-pin' | 'filter-clear' | 'volume' | 'volume-off' | 'eye-off' | 'move-up' | 'move-down' | 'scissors' | 'timeline' | 'undo' | 'redo' | 'reset' | 'reply' | 'smile' | 'chat' | 'paperclip' | 'archive' | 'filter' | 'bolt' | 'first-page' | 'last-page' | 'phone' | 'link' | 'gear' | 'globe' | 'image' | 'send' | 'wrench' | 'server' | 'cube' | 'folder-play' | 'triangle-play' | 'circle-x' | 'hourglass' | 'ban' | 'bank' | 'wallet' | 'star' | 'copy' | 'crown' | 'mail' | 'pause' | 'swap' | 'refresh' | 'users' | 'credit-card' | 'receipt' | 'chart' | 'home' | 'grid' | 'plus' | 'folder' | 'layers' | 'file' | 'clock' | 'loader' | 'check' | 'alert' | 'monitor' | 'jobs' | 'activity' | 'settings' | 'sliders' | 'key' | 'database' | 'chevrons' | 'chevron' | 'menu' | 'close' | 'search' | 'sun' | 'moon' | 'bell' | 'logout' | 'shield' | 'play' | 'download' | 'upload' | 'trash' | 'info' | 'arrow' | 'back' | 'mic' | 'captions' | 'sparkles' | 'edit' | 'eye' | 'more' | 'list' | 'calendar' | 'youtube' | 'headphones' | 'save';
 
 const paths: Record<IconName, React.ReactNode> = {
  stop: <rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/>,
@@ -44,6 +44,13 @@ const paths: Record<IconName, React.ReactNode> = {
 
     server: <><rect x="3" y="2" width="18" height="5" rx="2"/><rect x="3" y="10" width="18" height="5" rx="2"/><rect x="3" y="18" width="18" height="4" rx="2"/><path d="M6 4.5h.01M6 12.5h.01M6 20h.01M16 4.5h2m-2 8h2m-2 7.5h2"/></>,
     cube: <><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5m-9 5L3 7m9 5v10M7.5 4.5l9 5"/></>,
+    library: <><rect x='3' y='4' width='18' height='13' rx='2'/><path d='m10 8.5 4 2.5-4 2.5v-5Z'/><path d='M7 20h10'/></>,
+    bookmark: <path d='M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z'/>,
+    flame: <path d='M12 3c1 3 4 4.5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8Z'/>,
+    landmark: <><path d='M3 21h18M5 18V10M9.5 18V10M14.5 18V10M19 18V10'/><path d='m12 3 9 5H3l9-5Z'/></>,
+    stack: <><rect x='4' y='9' width='16' height='11' rx='2'/><path d='M6 6h12M8 3h8'/></>,
+    'send-to': <><path d='M4 12 20 4l-6 16-3-7-7-1Z'/></>,
+    external: <><path d='M14 4h6v6'/><path d='M20 4 11 13'/><path d='M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/></>,
     'folder-play': <><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8Z"/><path d="m10 10 5 3-5 3v-6Z"/></>,
     'triangle-play': <path d="m6 3 15 9-15 9V3Z"/>,
     'circle-x': <><circle cx="12" cy="12" r="9"/><path d="m8 8 8 8m-8 0 8-8"/></>,

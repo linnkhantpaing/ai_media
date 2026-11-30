@@ -15,7 +15,7 @@ import '../../../css/scheduled-tasks.css';
 
 type Endpoints={index:string;history:string;run:string};
 const stateIcon:Record<TaskState,IconName>={running:'loader',queued:'hourglass',failed:'circle-x',late:'clock',success:'check',never:'info'};
-const taskIcon:Record<string,IconName>={notifications:'bell',usage:'receipt',cleanup:'database',ai_usage:'wallet'};
+const taskIcon:Record<string,IconName>={notifications:'bell',usage:'receipt',cleanup:'database',ai_usage:'wallet',library:'library'};
 const scheduleWord=(cron:string)=>cron==='* * * * *'?'every_minute':cron==='*/5 * * * *'?'every_5':cron==='0 * * * *'?'hourly':'daily';
 
 export default function ScheduledTasks({overview:initial,endpoints}:{overview:ScheduledOverview;endpoints:Endpoints}){

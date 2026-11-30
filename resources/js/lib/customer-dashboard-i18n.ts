@@ -119,7 +119,7 @@ const words={
  quickStart:['Quick Start','အမြန်စတင်ရန်','เริ่มต้นด่วน'],
  q_movie:['Summarize a Long Movie','ရုပ်ရှင်ရှည် အကျဉ်းချုပ်','สรุปภาพยนตร์ยาว'],
  q_translate:['Translate an Existing Recap','ရှိပြီးသား Recap ဘာသာပြန်','แปลรีแคปที่มีอยู่'],
- q_subtitles:['Subtitles','စာတန်းထိုး','ซับไตเติล'],q_shorts:['Shorts Maker','Shorts Maker','Shorts Maker'],qd_shorts:['AI picks the best moments and makes vertical shorts with animated captions.','AI က အကောင်းဆုံး အပိုင်းများကို ရွေးပြီး animated caption ပါ ဒေါင်လိုက် short များ ထုတ်ပေးသည်။','AI เลือกช่วงเด่นและสร้างคลิปแนวตั้งพร้อมคำบรรยายเคลื่อนไหว'],
+ q_subtitles:['Subtitles','စာတန်းထိုး','ซับไตเติล'],q_shorts:['Shorts Maker','Shorts Maker','Shorts Maker'],q_library:['Media Library','မီဒီယာ စာကြည့်တိုက်','คลังสื่อ'],qd_library:['Find movies, series, football and free classics, then send them to Studio.','ရုပ်ရှင်၊ စီးရီး၊ ဘောလုံးနှင့် Free Classics ရှာပြီး Studio သို့ ပို့ပါ။','ค้นหาหนัง ซีรีส์ ฟุตบอล และหนังคลาสสิกฟรี แล้วส่งไปยัง Studio'],qd_shorts:['AI picks the best moments and makes vertical shorts with animated captions.','AI က အကောင်းဆုံး အပိုင်းများကို ရွေးပြီး animated caption ပါ ဒေါင်လိုက် short များ ထုတ်ပေးသည်။','AI เลือกช่วงเด่นและสร้างคลิปแนวตั้งพร้อมคำบรรยายเคลื่อนไหว'],
  qd_movie:['Turn a full movie into a short narrated recap.','ရုပ်ရှင်တစ်ကားလုံးကို အသံပါ Recap တိုအဖြစ် ပြောင်းပါ။','เปลี่ยนภาพยนตร์ทั้งเรื่องเป็นรีแคปสั้นพร้อมเสียงบรรยาย'],
  qd_translate:['Dub a recap into Burmese or another language.','Recap ကို မြန်မာ သို့ အခြားဘာသာဖြင့် အသံသွင်းပါ။','พากย์รีแคปเป็นภาษาพม่าหรือภาษาอื่น'],
  qd_subtitles:['Keep the original audio and add subtitles.','မူရင်းအသံ ထားပြီး စာတန်းထိုး ထည့်ပါ။','คงเสียงต้นฉบับและเพิ่มซับไตเติล'],

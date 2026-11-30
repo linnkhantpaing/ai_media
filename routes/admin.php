@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AuthenticatedSessionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\JobMonitorController;
+use App\Http\Controllers\Admin\MediaLibraryController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentController;
@@ -119,6 +120,15 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
                 Route::post('/methods/{method}/action', [PaymentSettingsController::class, 'action'])->whereNumber('method')->name('.action');
                 Route::put('/currencies', [PaymentSettingsController::class, 'currencies'])->name('.currencies');
                 Route::put('/rules', [PaymentSettingsController::class, 'rules'])->name('.rules');
+            });
+        });
+        Route::prefix('settings/media-library')->name('library.')->controller(MediaLibraryController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::middleware('throttle:30,1')->group(function (): void {
+                Route::put('/', 'save')->name('save');
+                Route::put('/key', 'key')->name('key');
+                Route::post('/test', 'test')->name('test');
+                Route::post('/lookup', 'lookup')->name('lookup');
             });
         });
         Route::get('/settings/defaults', [ProjectDefaultsController::class, 'show'])->name('settings.defaults');

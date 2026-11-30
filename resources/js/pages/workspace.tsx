@@ -396,7 +396,8 @@ function QuickStart({plan}:{plan:DashboardPlan|null}){
    const href=locked?frameLinks.billing!:base+'?workflow='+tile.key+(plan?.preset?'&preset='+plan.preset.id:'');
    return <ActionTooltip key={tile.key} label={locked?t('notIncluded'):t(('qd_'+tile.key) as DashboardWord)}><Link href={href} className={'db-quick-tile is-'+tile.key+(locked?' is-locked':'')} aria-label={t(('q_'+tile.key) as DashboardWord)+(locked?' · '+t('notIncluded'):'')}>
     <span className="db-quick-icon">{tile.icon}</span><span>{t(('q_'+tile.key) as DashboardWord)}</span>{locked&&<i className="db-quick-lock"><StudioIcon name="lock"/></i>}
-   </Link></ActionTooltip>;})}</div>
+   </Link></ActionTooltip>;})}
+   {frameLinks.mediaLibrary&&<ActionTooltip label={t('qd_library')}><Link href={frameLinks.mediaLibrary} className="db-quick-tile is-library" aria-label={t('q_library')}><span className="db-quick-icon"><StudioIcon name="library"/></span><span>{t('q_library')}</span></Link></ActionTooltip>}</div>
   {plan?.preset&&<p className="db-quick-preset"><StudioIcon name="sliders"/>{t('usingPreset',{name:plan.preset.name})}</p>}
  </section>;
 }
