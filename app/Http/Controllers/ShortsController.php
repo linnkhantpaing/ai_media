@@ -18,7 +18,7 @@ class ShortsController extends Controller
 {
     public function update(Request $request, string $mediaProject): JsonResponse
     {
-        $data = $request->validate(['revision' => ['required', 'string'], 'clips' => ['required', 'array', 'min:1', 'max:10'],
+        $data = $request->validate(['revision' => ['required', 'string'], 'clips' => ['required', 'array', 'min:1', 'max:5'],
             'clips.*.scene_id' => ['required', 'string', 'max:64'], 'clips.*.start' => ['required', 'numeric', 'min:0'], 'clips.*.end' => ['required', 'numeric', 'gt:clips.*.start'],
             'clips.*.title' => ['nullable', 'string', 'max:80'], 'clips.*.included' => ['required', 'boolean'],
             'clips.*.beats' => ['sometimes', 'array', 'max:400'], 'clips.*.beats.*.text' => ['required', 'string', 'max:80'], 'clips.*.beats.*.highlight' => ['nullable', 'string', 'max:80']]);

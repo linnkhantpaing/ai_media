@@ -30,7 +30,7 @@ final class MediaSettings
         'subtitle_outline' => 2, 'subtitle_shadow' => 1, 'subtitle_background' => false,
         'subtitle_position' => 'bottom', 'subtitle_opacity' => 0.5, 'quality' => 'source', 'fit_script_to_speed' => false,
         // Shorts Maker
-        'shorts_count' => 3, 'shorts_length' => 'medium', 'shorts_framing' => 'smart', 'caption_style' => 'pop', 'caption_lang' => 'original',
+        'shorts_count' => 1, 'shorts_length' => 'short', 'shorts_framing' => 'smart', 'caption_style' => 'pop', 'caption_lang' => 'original',
         'caption_title' => true, 'caption_words' => true, 'caption_position' => 'middle', 'caption_color' => '#FFD400', 'caption_size' => 1.0, 'caption_case' => 'upper', 'shorts_cover' => false,
     ];
 
@@ -69,7 +69,7 @@ final class MediaSettings
             $result['keep_background'] = false;
         }
         $result['target_seconds'] = (int) $result['target_seconds'];
-        $result['shorts_count'] = max(1, min(10, (int) $result['shorts_count']));
+        $result['shorts_count'] = max(1, min(5, (int) $result['shorts_count']));
         $result['caption_color'] = strtoupper((string) $result['caption_color']);
         foreach (['custom_style', 'character_focus', 'instructions'] as $key) {
             $result[$key] = (string) ($result[$key] ?? '');

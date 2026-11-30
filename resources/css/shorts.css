@@ -241,3 +241,8 @@
  .sh-status small{flex-basis:100%;order:3}
 }
 @media(max-width:760px){.sh-style-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px}.sh-style-card{padding:3px 3px 5px;border-radius:10px}.sh-style-card>span{font-size:9px}.sc-stage.is-chip{aspect-ratio:1/1}}
+/* Clip length: label sits right next to its three choices */
+.source-option-row.sh-row.is-length{justify-content:flex-start}
+.source-option-row.sh-row.is-length .source-row-label{flex:0 0 auto}
+.source-option-row.sh-row.is-length .sh-chips{flex:1;min-width:0}
+@media(max-width:760px){.source-option-row.sh-row.is-length{display:grid!important;grid-template-columns:1fr}}

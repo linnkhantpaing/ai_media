@@ -31,7 +31,7 @@ class UpdateMediaSettingsRequest extends FormRequest
             'confirm_reanalysis' => ['sometimes', 'boolean'],
             'settings' => ['sometimes', 'array:'.implode(',', MediaSettings::keys())],
             'settings.workflow' => ['sometimes', Rule::in(['movie', 'translate', 'subtitles', 'shorts'])],
-            'settings.shorts_count' => ['sometimes', 'integer', 'between:1,10'],
+            'settings.shorts_count' => ['sometimes', 'integer', 'between:1,5'],
             'settings.shorts_length' => ['sometimes', Rule::in(array_keys(MediaSettings::SHORTS_LENGTHS))],
             'settings.shorts_framing' => ['sometimes', Rule::in(['smart', 'center', 'blur'])],
             'settings.caption_style' => ['sometimes', Rule::in(MediaSettings::CAPTION_STYLES)],

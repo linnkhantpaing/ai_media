@@ -61,7 +61,7 @@ type Change = <K extends keyof MediaSettings>(key: K, value: MediaSettings[K]) =
 
 export function ShortsOptions({ settings, change, disabled, languages }: { settings: MediaSettings; change: Change; disabled: boolean; languages: { value: string; label: string }[] }) {
     const t = useShortsText();
-    const count = settings.shorts_count ?? 3;
+    const count = settings.shorts_count ?? 1;
     const style = settings.caption_style ?? 'pop';
     const row = (icon: IconName, label: string, content: ReactNode, extra = '') => <div className={'source-option-row sh-row ' + extra}><div className="source-row-label"><StudioIcon name={icon} />{label}</div>{content}</div>;
     const chips = <K extends keyof MediaSettings>(key: K, options: [string, string, string?][]) => <div className="sh-chips" role="group">{options.map(([value, label, hint]) => <button type="button" key={value} disabled={disabled} aria-pressed={settings[key] === value} className={settings[key] === value ? 'is-selected' : ''} onClick={() => change(key, value as MediaSettings[K])}><strong>{label}</strong>{hint && <small>{hint}</small>}</button>)}</div>;
@@ -69,8 +69,8 @@ export function ShortsOptions({ settings, change, disabled, languages }: { setti
     return <div className="sh-options">
         <p className="sh-intro"><StudioIcon name="sparkles" />{t('shortsHint')}</p>
         <div className="sh-pair">
-            {row('layers', t('count'), <div className="sh-stepper"><button type="button" disabled={disabled || count <= 1} aria-label="−" onClick={() => change('shorts_count', count - 1)}>−</button><strong>{count}</strong><button type="button" disabled={disabled || count >= 10} aria-label="+" onClick={() => change('shorts_count', count + 1)}>+</button></div>, 'is-inline')}
-            {row('clock', t('length'), chips('shorts_length', [['short', t('len_short'), t('lenShortHint')], ['medium', t('len_medium'), t('lenMediumHint')], ['long', t('len_long'), t('lenLongHint')]]))}
+            {row('layers', t('count'), <div className="sh-stepper"><button type="button" disabled={disabled || count <= 1} aria-label="−" onClick={() => change('shorts_count', count - 1)}>−</button><strong>{count}</strong><button type="button" disabled={disabled || count >= 5} aria-label="+" onClick={() => change('shorts_count', count + 1)}>+</button></div>, 'is-inline')}
+            {row('clock', t('length'), chips('shorts_length', [['short', t('len_short'), t('lenShortHint')], ['medium', t('len_medium'), t('lenMediumHint')], ['long', t('len_long'), t('lenLongHint')]]), 'is-inline is-length')}
         </div>
         {row('captions', t('captionStyle'), <div className="sh-style-grid" role="radiogroup" aria-label={t('captionStyle')}>{captionStyles.map((value) => <button type="button" role="radio" key={value} aria-checked={style === value} disabled={disabled} className={'sh-style-card' + (style === value ? ' is-selected' : '')} onClick={() => change('caption_style', value)}><DemoStage style={value} settings={settings} compact /><span>{t('style_' + value)}{style === value && <StudioIcon name="check" />}</span></button>)}</div>, 'is-stack')}
         <div className="sh-design">
