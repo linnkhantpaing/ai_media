@@ -336,4 +336,18 @@ class AuthenticationTest extends TestCase
         $this->artisan('app:create-owner other@example.com')->assertFailed();
         $this->assertDatabaseCount('users', 1);
     }
+
+    public function test_failed_sign_in_returns_to_the_page_not_an_image_it_loaded(): void
+    {
+        \Illuminate\Support\Facades\Route::middleware('web')->get('/__test-image.png', fn () => response()->file(public_path('favicon.ico')));
+        \Illuminate\Support\Facades\Route::middleware('web')->get('/__test-json', fn () => response()->json(['ok' => true]));
+
+        $this->get(route('login'))->assertOk();
+        $this->get('/__test-image.png')->assertOk();
+        $this->get('/__test-json')->assertOk();
+
+        $this->post(route('login.store'), ['email' => '', 'password' => ''])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email', 'password']);
+    }
 }

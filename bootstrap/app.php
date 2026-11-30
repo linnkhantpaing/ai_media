@@ -6,6 +6,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordAuditContext;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\StartSession;
 use App\Http\Middleware\WakeMediaWorker;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prependToPriorityList(AuthenticateSession::class, EnsureCustomerAccess::class);
-        $middleware->web(append: [ApplyPlatformSettings::class, RecordAuditContext::class, SetLocale::class, SecurityHeaders::class, HandleInertiaRequests::class, WakeMediaWorker::class]);
+        $middleware->web(replace: [\Illuminate\Session\Middleware\StartSession::class => StartSession::class], append: [ApplyPlatformSettings::class, RecordAuditContext::class, SetLocale::class, SecurityHeaders::class, HandleInertiaRequests::class, WakeMediaWorker::class]);
         $middleware->redirectGuestsTo(fn (Request $request): string => route($request->is('admin', 'admin/*') ? 'admin.login' : 'login'));
         $middleware->redirectUsersTo(fn (Request $request): string => route($request->is('admin', 'admin/*') ? 'admin.dashboard' : 'workspace'));
     })
