@@ -4,33 +4,32 @@
 .mla svg{flex-shrink:0}
 .mla-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .mla-title{display:flex;align-items:center;gap:12px;min-width:0}
-.mla-title>span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,var(--surface));box-shadow:var(--mla-raise)}
+.mla-title>span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--primary) 30%,var(--border))}
 .mla-title>span svg{width:20px;height:20px}
 .mla-title h1{margin:0;font-size:18px;font-weight:850}
 .mla-title p{margin:2px 0 0;color:var(--text-secondary);font-size:11.5px}
 .mla-head-actions{display:flex;align-items:center;gap:8px}
 .mla-head-actions em{font-size:11px;font-style:normal;font-weight:700;color:var(--warning,#D9922B)}
-.mla-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:0;border-radius:10px;font-size:11.5px;font-weight:700;white-space:nowrap;background:var(--mla-face);box-shadow:var(--mla-raise);cursor:pointer;transition:transform .15s,box-shadow .15s}
-.mla-btn:hover:not(:disabled){transform:translateY(-1px)}
-.mla-btn:disabled{opacity:.45;cursor:not-allowed}
-.mla-btn svg{width:14px;height:14px}
-.mla-btn.is-primary{color:var(--text-inverse);background:linear-gradient(160deg,var(--primary-hover,var(--primary)),var(--primary-active,var(--primary)));box-shadow:0 5px 14px color-mix(in srgb,var(--primary) 30%,transparent),inset 0 1px 0 #ffffff40}
-.mla-btn.is-danger{color:var(--error,#E5484D)}
-.mla-icon{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:9px;background:var(--mla-face);box-shadow:var(--mla-raise);cursor:pointer}
+.mla .media-button.mla-btn{min-height:34px;padding:6px 13px;gap:6px;font-size:11px;white-space:nowrap}
+.mla .media-button.mla-btn svg{width:14px;height:14px}
+.mla .media-button.mla-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.mla .media-button.mla-btn.is-danger{color:var(--error,#E5484D);border-color:color-mix(in srgb,var(--error,#E5484D) 35%,var(--border))}
+.mla-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;border:1px solid color-mix(in srgb,var(--primary) 23%,var(--border));background:var(--surface);box-shadow:none;cursor:pointer}
 .mla-icon svg{width:14px;height:14px}
 .mla-icon.is-danger{color:var(--error,#E5484D)}
 .mla-spin{animation:mla-spin 1s linear infinite}
 @keyframes mla-spin{to{transform:rotate(360deg)}}
-.mla-input{min-width:0;height:32px;padding:0 10px;border:0;border-radius:9px;outline:0;font-size:12px;background:color-mix(in srgb,var(--input,var(--surface)) 92%,transparent);box-shadow:inset 0 1px 4px color-mix(in srgb,#000 22%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--text) 7%,transparent)}
-.mla-input:focus{box-shadow:inset 0 1px 4px color-mix(in srgb,#000 22%,transparent),0 0 0 2px color-mix(in srgb,var(--primary) 50%,transparent)}
+.mla-input{min-width:0;height:34px;padding:0 11px;border:1px solid var(--border);border-radius:9px;outline:0;font-size:11.5px;background:var(--input);color:var(--text)}
+.mla-input:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--focus)}
 .mla-input.is-small{width:120px}
-.mla-select{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 8px;border-radius:9px;background:var(--mla-face);box-shadow:var(--mla-raise)}
-.mla-select>span{font-size:10.5px;color:var(--text-muted)}
-.mla-select select{border:0;outline:0;background:none;font-size:11.5px;font-weight:700;cursor:pointer}
-.mla-select option{background:var(--surface);color:var(--text)}
+.mla-field{display:inline-flex;align-items:center;gap:6px}
+.mla-field>span{font-size:10.5px;color:var(--text-muted);white-space:nowrap}
+.mla-field .media-select{width:150px}
+.mla-field .media-select-trigger{min-height:32px;padding:5px 10px;font-size:11px}
+.mla-field .media-select-trigger strong{font-weight:600}
 
 /* Key card */
-.mla-key{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;margin-bottom:14px;padding:14px;border-radius:15px;background:var(--mla-card);box-shadow:var(--mla-raise)}
+.mla-key{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;margin-bottom:14px;padding:14px;border-radius:15px;border:1px solid var(--border);background:var(--mla-card);box-shadow:var(--shadow)}
 .mla-key-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px}
 .mla-key-head strong{font-size:13.5px}
 .mla-key-head code{padding:2px 7px;border-radius:6px;font-size:11px;color:var(--text-secondary);background:color-mix(in srgb,var(--text) 6%,transparent)}
@@ -53,12 +52,12 @@
 
 /* Sections */
 .mla-sections{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
-.mla-sections button{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;height:32px;padding:0 12px;border:0;border-radius:10px;font-size:11.5px;font-weight:700;color:var(--text-secondary);background:var(--mla-face);box-shadow:var(--mla-raise);cursor:pointer}
+.mla-sections button{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;height:32px;padding:0 12px;border-radius:10px;font-size:11.5px;font-weight:700;color:var(--text-secondary);border:1px solid color-mix(in srgb,var(--primary) 23%,var(--border));background:var(--surface);box-shadow:none;cursor:pointer}
 .mla-sections button svg{width:14px;height:14px}
-.mla-sections button.is-on{color:var(--text);background:var(--mla-on);box-shadow:0 6px 14px color-mix(in srgb,#000 25%,transparent),inset 0 2px 3px color-mix(in srgb,var(--primary) 28%,transparent)}
+.mla-sections button.is-on{color:var(--primary);border-color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,var(--surface))}
 .mla-sections button.is-on svg{color:var(--primary)}
 .mla-sections b{min-width:17px;padding:0 5px;border-radius:9px;font-size:10px;line-height:17px;text-align:center;color:var(--text-inverse);background:var(--primary)}
-.mla-panel{padding:14px;border-radius:15px;background:var(--mla-card);box-shadow:var(--mla-raise)}
+.mla-panel{padding:14px;border-radius:15px;border:1px solid var(--border);background:var(--mla-card);box-shadow:var(--shadow)}
 .mla-hint{display:flex;align-items:flex-start;gap:7px;margin:0 0 12px;color:var(--text-secondary);font-size:11.5px;line-height:1.55}
 .mla-hint svg{width:14px;height:14px;margin-top:2px;color:var(--primary)}
 .mla-hint.is-plain{margin:0;font-size:11px;color:var(--text-muted)}
@@ -71,7 +70,7 @@
 .mla-tab-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .mla-tab-row strong{flex:1;min-width:110px;font-size:12.5px}
 .mla-order{display:inline-flex;flex-direction:column;gap:2px}
-.mla-order button{display:grid;place-items:center;width:22px;height:15px;padding:0;border:0;border-radius:5px;background:var(--mla-face);box-shadow:var(--mla-raise);cursor:pointer}
+.mla-order button{display:grid;place-items:center;width:22px;height:15px;padding:0;border-radius:5px;border:1px solid color-mix(in srgb,var(--primary) 23%,var(--border));background:var(--surface);box-shadow:none;cursor:pointer}
 .mla-order button:disabled{opacity:.3;cursor:default}
 .mla-order svg{width:11px;height:11px}
 .mla-switch{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;cursor:pointer;font-size:11px;font-weight:700;color:var(--text-muted)}
@@ -113,8 +112,8 @@
 .mla-thumb{flex-shrink:0;width:72px;aspect-ratio:16/9;overflow:hidden;border-radius:7px;background:color-mix(in srgb,var(--text) 8%,transparent)}
 .mla-chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .mla-chips>span{margin-right:2px;font-size:10.5px;color:var(--text-muted)}
-.mla-chips button{height:24px;padding:0 9px;border:0;border-radius:999px;font-size:10.5px;font-weight:700;color:var(--text-secondary);background:var(--mla-face);box-shadow:var(--mla-raise);cursor:pointer}
-.mla-chips button.is-on{color:var(--text);background:var(--mla-on);box-shadow:inset 0 1px 3px color-mix(in srgb,var(--primary) 35%,transparent)}
+.mla-chips button{height:24px;padding:0 9px;border-radius:999px;font-size:10.5px;font-weight:700;color:var(--text-secondary);border:1px solid color-mix(in srgb,var(--primary) 23%,var(--border));background:var(--surface);box-shadow:none;cursor:pointer}
+.mla-chips button.is-on{color:var(--primary);border-color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,var(--surface))}
 .mla-type{flex-shrink:0;padding:2px 7px;border-radius:6px;font-size:10px;font-weight:800}
 .mla-type.is-video{color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,transparent)}
 .mla-type.is-channel{color:#FF4E45;background:color-mix(in srgb,#FF4E45 14%,transparent)}

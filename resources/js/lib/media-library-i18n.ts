@@ -55,6 +55,7 @@ const words = {
     alreadyMade: ['You already made a project from this video.', 'ဤဗီဒီယိုမှ project တစ်ခု လုပ်ပြီးသား ရှိသည်။', 'คุณเคยสร้างโปรเจกต์จากวิดีโอนี้แล้ว'],
     cancel: ['Cancel', 'မလုပ်တော့ပါ', 'ยกเลิก'], continue: ['Continue to Studio', 'Studio သို့ ဆက်သွားရန်', 'ไปที่ Studio'], importing: ['Importing… you can keep browsing', 'Import လုပ်နေသည်… ဆက်ကြည့်နိုင်သည်', 'กำลังนำเข้า… เรียกดูต่อได้'],
     pro: ['PRO', 'PRO', 'PRO'],
+    previous: ['Previous', 'ယခင်', 'ก่อนหน้า'], next: ['Next', 'နောက်သို့', 'ถัดไป'],
     nothingFits: ['This video does not fit your plan yet — buy minutes or choose a shorter video.', 'ဤဗီဒီယိုသည် သင့် Plan နှင့် မကိုက်သေးပါ — မိနစ်ဝယ်ပါ သို့မဟုတ် ပိုတိုသော ဗီဒီယို ရွေးပါ။', 'วิดีโอนี้ยังไม่เข้ากับแพ็กเกจ — ซื้อนาทีหรือเลือกวิดีโอที่สั้นกว่า'],
     savedEmpty: ['Save videos you want to work on — they will wait for you here.', 'လုပ်ချင်သော ဗီဒီယိုများကို သိမ်းထားပါ — ဒီနေရာတွင် စောင့်နေပါမည်။', 'บันทึกวิดีโอที่อยากทำ — จะรออยู่ที่นี่'], browseTrending: ['Browse Trending', 'Trending ကြည့်ရန်', 'ดูมาแรง'],
     markAs: ['Mark as…', 'အဖြစ် သတ်မှတ်…', 'ทำเครื่องหมายเป็น…'], remove: ['Remove from saved', 'သိမ်းထားမှုမှ ဖယ်ရန်', 'นำออกจากที่บันทึก'], selectedCount: ['{n} selected', '{n} ခု ရွေးထား', 'เลือก {n} รายการ'],

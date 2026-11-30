@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import AppLayout from '@/layouts/app-layout';
 import { StudioIcon, type IconName } from '@/components/studio-icon';
-import { ConfirmDialog } from '@/components/media-workflow';
+import { ConfirmDialog, SelectField } from '@/components/media-workflow';
 import { mediaApi, MediaApiError } from '@/lib/media-api';
 import { useLibraryAdminText } from '@/lib/library-admin-i18n';
 import { useLibraryMediaText } from '@/lib/media-library-i18n';
@@ -51,8 +51,8 @@ export default function AdminMediaLibrary({ settings: initial, usage: initialUsa
         <header className="mla-head">
             <div className="mla-title"><span><StudioIcon name="library" /></span><div><h1>{t('title')}</h1><p>{t('subtitle')}</p></div></div>
             <div className="mla-head-actions">{dirty && <em>{t('unsaved')}</em>}
-                <button type="button" className="mla-btn" disabled={!dirty || busy} onClick={() => setDraft(config(saved))}>{t('discard')}</button>
-                <button type="button" className="mla-btn is-primary" disabled={!dirty || busy} onClick={() => void save()}>{busy ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="save" />}{t('save')}</button></div>
+                <button type="button" className="media-button mla-btn" disabled={!dirty || busy} onClick={() => setDraft(config(saved))}>{t('discard')}</button>
+                <button type="button" className="media-button primary mla-btn" disabled={!dirty || busy} onClick={() => void save()}>{busy ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="save" />}{t('save')}</button></div>
         </header>
 
         <KeyCard saved={saved} usage={usage} endpoints={endpoints} t={t} lang={lang} onSettings={(s) => { setSaved((prev) => ({ ...prev, revision: s.revision, key_set: s.key_set, key_hint: s.key_hint })); }} onUsage={setUsage} fail={fail} />
@@ -66,8 +66,8 @@ export default function AdminMediaLibrary({ settings: initial, usage: initialUsa
                     <span className="mla-order"><button type="button" aria-label={t('up')} disabled={index === 0} onClick={() => setDraft((d) => ({ ...d, order: move(d.order, index, -1) }))}><StudioIcon name="move-up" /></button>
                         <button type="button" aria-label={t('down')} disabled={index === draft.order.length - 1} onClick={() => setDraft((d) => ({ ...d, order: move(d.order, index, 1) }))}><StudioIcon name="move-down" /></button></span>
                     <strong>{tabName(key)}</strong>
-                    <label className="mla-select"><span>{t('length')}</span><select value={tab.length} onChange={(e) => setTab(key, { length: e.target.value })}>{options.lengths.map((l) => <option key={l} value={l}>{t('l_' + l)}</option>)}</select></label>
-                    <label className="mla-select"><span>{t('country')}</span><select value={tab.country} onChange={(e) => setTab(key, { country: e.target.value })}>{options.countries.map((c) => <option key={c} value={c}>{ct('c_' + c)}</option>)}</select></label>
+                    <Field label={t('length')} value={tab.length} onChange={(length) => setTab(key, { length })} options={options.lengths.map((l) => ({ value: l, label: t('l_' + l) }))} />
+                    <Field label={t('country')} value={tab.country} onChange={(country) => setTab(key, { country })} options={options.countries.map((c) => ({ value: c, label: ct('c_' + c) }))} />
                     <Switch on={tab.enabled} onClick={() => setTab(key, { enabled: !tab.enabled })} label={tab.enabled ? t('on') : t('off')} />
                 </div>
                 <Keywords list={tab.keywords} onChange={(keywords) => setTab(key, { keywords })} t={t} />
@@ -96,7 +96,7 @@ export default function AdminMediaLibrary({ settings: initial, usage: initialUsa
                     <button type="button" aria-label={t('down')} disabled={i === draft.picks.length - 1} onClick={() => setDraft((d) => ({ ...d, picks: move(d.picks, i, 1) }))}><StudioIcon name="move-down" /></button></span>
                 <span className="mla-thumb">{p.thumbnail && <img src={p.thumbnail} alt="" />}</span>
                 <div className="mla-list-text"><strong>{p.title}</strong><small>{p.channel}{p.duration ? ' · ' + clock(p.duration) : ''}</small></div>
-                <label className="mla-select"><span>{t('tab')}</span><select value={p.tab} onChange={(e) => setDraft((d) => ({ ...d, picks: d.picks.map((x, j) => (j === i ? { ...x, tab: e.target.value } : x)) }))}>{['trending', ...draft.order, 'free'].map((tab) => <option key={tab} value={tab}>{tabName(tab)}</option>)}</select></label>
+                <Field label={t('tab')} value={p.tab} onChange={(tab) => setDraft((d) => ({ ...d, picks: d.picks.map((x, j) => (j === i ? { ...x, tab } : x)) }))} options={['trending', ...draft.order, 'free'].map((tab) => ({ value: tab, label: tabName(tab) }))} />
                 <input className="mla-input is-small" value={p.label ?? ''} maxLength={24} placeholder={t('labelPlaceholder')} aria-label={t('label')} onChange={(e) => setDraft((d) => ({ ...d, picks: d.picks.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) }))} />
                 <button type="button" className="mla-icon is-danger" aria-label={t('remove')} onClick={() => setDraft((d) => ({ ...d, picks: d.picks.filter((_, j) => j !== i) }))}><StudioIcon name="trash" /></button>
             </li>)}</ul>}
@@ -112,7 +112,7 @@ export default function AdminMediaLibrary({ settings: initial, usage: initialUsa
             {draft.hidden.length === 0 ? <Empty text={t('noHidden')} /> : <ul className="mla-list">{draft.hidden.map((h, i) => <li key={h.type + h.id}>
                 <span className={'mla-type is-' + h.type}>{h.type === 'video' ? t('video') : t('channel')}</span>
                 <div className="mla-list-text"><strong>{h.title}</strong><small>{[h.reason, h.at ? new Date(h.at).toLocaleDateString(lang) : ''].filter(Boolean).join(' · ')}</small></div>
-                <button type="button" className="mla-btn" onClick={() => setDraft((d) => ({ ...d, hidden: d.hidden.filter((_, j) => j !== i) }))}><StudioIcon name="eye" />{t('unhide')}</button>
+                <button type="button" className="media-button mla-btn" onClick={() => setDraft((d) => ({ ...d, hidden: d.hidden.filter((_, j) => j !== i) }))}><StudioIcon name="eye" />{t('unhide')}</button>
             </li>)}</ul>}
         </Panel>}
 
@@ -127,6 +127,10 @@ export default function AdminMediaLibrary({ settings: initial, usage: initialUsa
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
+/** The app's dropdown with a small caption in front (same as other admin forms). */
+function Field({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+    return <div className="mla-field"><span>{label}</span><SelectField label={label} value={value} onChange={onChange} options={options} /></div>;
+}
 function Panel({ hint, children }: { hint: string; children: ReactNode }) { return <div className="mla-panel"><p className="mla-hint"><StudioIcon name="info" />{hint}</p>{children}</div>; }
 function Empty({ text }: { text: string }) { return <p className="mla-empty">{text}</p>; }
 function Switch({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) { return <button type="button" role="switch" aria-checked={on} className={'mla-switch' + (on ? ' is-on' : '')} onClick={onClick}><i /><span>{label}</span></button>; }
@@ -154,7 +158,7 @@ function Lookup<R>({ type, placeholder, endpoint, t, render }: { type: 'channel'
     }
     return <div className="mla-lookup">
         <form onSubmit={(e) => { e.preventDefault(); void find(); }}><input className="mla-input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={placeholder} maxLength={300} />
-            <button type="submit" className="mla-btn" disabled={busy || !url.trim()}>{busy ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="search" />}{t('find')}</button></form>
+            <button type="submit" className="media-button mla-btn" disabled={busy || !url.trim()}>{busy ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="search" />}{t('find')}</button></form>
         {error && <p className="mla-error"><StudioIcon name="alert" />{error}</p>}
         {found && render(found, () => { setFound(null); setUrl(''); })}
     </div>;
@@ -165,7 +169,7 @@ function ChannelAdd({ found, exists, tabs, tabName, t, nf, onAdd }: { found: Cha
     return <div className="mla-found"><span className="mla-avatar">{found.thumbnail ? <img src={found.thumbnail} alt="" /> : <StudioIcon name="youtube" />}</span>
         <div className="mla-list-text"><strong>{found.title}</strong><small>{t('subs', { n: nf.format(found.subscribers || 0) })}</small></div>
         <div className="mla-chips"><span>{t('showIn')}</span>{tabs.map((tab) => <button type="button" key={tab} className={picked.includes(tab) ? 'is-on' : ''} onClick={() => setPicked((p) => (p.includes(tab) ? p.filter((x) => x !== tab) : [...p, tab]))}>{tabName(tab)}</button>)}</div>
-        <button type="button" className="mla-btn is-primary" disabled={exists || picked.length === 0} onClick={() => onAdd(picked)}><StudioIcon name="plus" />{exists ? t('already') : t('add')}</button></div>;
+        <button type="button" className="media-button primary mla-btn" disabled={exists || picked.length === 0} onClick={() => onAdd(picked)}><StudioIcon name="plus" />{exists ? t('already') : t('add')}</button></div>;
 }
 
 function PickAdd({ found, exists, tabs, tabName, t, onAdd }: { found: Video; exists: boolean; tabs: string[]; tabName: (k: string) => string; t: T; onAdd: (tab: string, label: string) => void }) {
@@ -173,16 +177,16 @@ function PickAdd({ found, exists, tabs, tabName, t, onAdd }: { found: Video; exi
     const [label, setLabel] = useState('');
     return <div className="mla-found"><span className="mla-thumb">{found.thumbnail && <img src={found.thumbnail} alt="" />}</span>
         <div className="mla-list-text"><strong>{found.title}</strong><small>{found.channel}{found.duration ? ' · ' + clock(found.duration) : ''}</small></div>
-        <label className="mla-select"><span>{t('tab')}</span><select value={tab} onChange={(e) => setTab(e.target.value)}>{tabs.map((k) => <option key={k} value={k}>{tabName(k)}</option>)}</select></label>
+        <Field label={t('tab')} value={tab} onChange={setTab} options={tabs.map((k) => ({ value: k, label: tabName(k) }))} />
         <input className="mla-input is-small" value={label} maxLength={24} placeholder={t('labelPlaceholder')} aria-label={t('label')} onChange={(e) => setLabel(e.target.value)} />
-        <button type="button" className="mla-btn is-primary" disabled={exists} onClick={() => onAdd(tab, label.trim())}><StudioIcon name="plus" />{exists ? t('already') : t('add')}</button></div>;
+        <button type="button" className="media-button primary mla-btn" disabled={exists} onClick={() => onAdd(tab, label.trim())}><StudioIcon name="plus" />{exists ? t('already') : t('add')}</button></div>;
 }
 
 function HideAdd({ title, sub, thumb, exists, t, onAdd }: { title: string; sub: string; thumb: string | null; exists: boolean; t: T; onAdd: (reason: string) => void }) {
     const [reason, setReason] = useState('');
     return <div className="mla-found is-stack"><div className="mla-found-row"><span className="mla-thumb">{thumb && <img src={thumb} alt="" />}</span><div className="mla-list-text"><strong>{title}</strong><small>{sub}</small></div></div>
         <div className="mla-found-row"><input className="mla-input" value={reason} maxLength={200} placeholder={t('reason')} onChange={(e) => setReason(e.target.value)} />
-            <button type="button" className="mla-btn is-danger" disabled={exists} onClick={() => onAdd(reason.trim())}><StudioIcon name="eye-off" />{exists ? t('already') : t('hide')}</button></div></div>;
+            <button type="button" className="media-button mla-btn is-danger" disabled={exists} onClick={() => onAdd(reason.trim())}><StudioIcon name="eye-off" />{exists ? t('already') : t('hide')}</button></div></div>;
 }
 
 function KeyCard({ saved, usage, endpoints, t, lang, onSettings, onUsage, fail }: { saved: Settings; usage: Usage; endpoints: Props['endpoints']; t: T; lang: string; onSettings: (s: Settings) => void; onUsage: (u: Usage) => void; fail: (e: unknown) => void }) {
@@ -208,9 +212,9 @@ function KeyCard({ saved, usage, endpoints, t, lang, onSettings, onUsage, fail }
             <p className="mla-hint is-plain">{t('apiHint')}</p>
             <form className="mla-key-form" onSubmit={(e) => { e.preventDefault(); if (key.trim()) void store(false); }}>
                 <input className="mla-input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={t('keyPlaceholder')} pattern="[A-Za-z0-9_\-]{20,80}" />
-                <button type="submit" className="mla-btn is-primary" disabled={!key.trim() || !!busy}>{busy === 'save' ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="save" />}{t('saveKey')}</button>
-                <button type="button" className="mla-btn" disabled={!saved.key_set || !!busy} onClick={() => void test()}>{busy === 'test' ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="activity" />}{t('test')}</button>
-                {saved.key_set && <button type="button" className="mla-btn is-danger" disabled={!!busy} onClick={() => setConfirm(true)}><StudioIcon name="trash" />{t('clearKey')}</button>}
+                <button type="submit" className="media-button primary mla-btn" disabled={!key.trim() || !!busy}>{busy === 'save' ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="save" />}{t('saveKey')}</button>
+                <button type="button" className="media-button mla-btn" disabled={!saved.key_set || !!busy} onClick={() => void test()}>{busy === 'test' ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="activity" />}{t('test')}</button>
+                {saved.key_set && <button type="button" className="media-button mla-btn is-danger" disabled={!!busy} onClick={() => setConfirm(true)}><StudioIcon name="trash" />{t('clearKey')}</button>}
             </form>
             {result && <p className={'mla-result' + (result.ok ? ' is-ok' : '')}><StudioIcon name={result.ok ? 'check' : 'alert'} />{result.text}</p>}
         </div>
