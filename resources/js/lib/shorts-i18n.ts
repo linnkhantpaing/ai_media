@@ -35,6 +35,11 @@ const words = {
     download: ['Download', 'Download', 'ดาวน์โหลด'], downloadAll: ['Download all', 'အားလုံး Download', 'ดาวน์โหลดทั้งหมด'],
     exporting: ['Making your shorts', 'Shorts များ ထုတ်နေသည်', 'กำลังสร้างคลิป'], analyzing: ['Finding the best moments', 'အကောင်းဆုံး အပိုင်းများ ရှာနေသည်', 'กำลังหาช่วงที่ดีที่สุด'],
     noClips: ['No clips yet. Choose your source and find the best moments first.', 'Clip မရှိသေးပါ။ Source ရွေးပြီး အကောင်းဆုံး အပိုင်းများ အရင်ရှာပါ။', 'ยังไม่มีคลิป เลือกแหล่งวิดีโอแล้วหาช่วงที่ดีที่สุดก่อน'],
+    scoreHint: ['Viral score (1–100): how likely this clip is to stop people scrolling — the AI rates the hook in the first seconds and whether it is surprising, funny or emotional. Clips are sorted from the highest score.', 'Viral score (၁–၁၀၀): ဒီ clip က လူတွေ scroll ရပ်ပြီး ဆက်ကြည့်ချင်အောင် ဘယ်လောက် ဆွဲဆောင်နိုင်မလဲ — ပထမ စက္ကန့်ပိုင်း hook၊ ထူးဆန်း / ရယ်စရာ / စိတ်လှုပ်ရှားစရာ ပါမပါကို AI က အမှတ်ပေးထားသည်။ အမှတ်အမြင့်ဆုံးမှ စီထားသည်။', 'คะแนนไวรัล (1–100): โอกาสที่คลิปจะทำให้คนหยุดเลื่อน AI ให้คะแนนจากฮุกช่วงแรกและความน่าประหลาดใจ ตลก หรือซึ้ง เรียงจากคะแนนสูงสุด'],
+    pickHint: ['Every ticked clip becomes its own short. Untick the ones you do not want, then export.', 'အမှန်ခြစ်ထားသော clip တိုင်းသည် Short တစ်ခုစီ ဖြစ်မည်။ မလိုသည်ကို ဖြုတ်ပြီး ထုတ်ပါ။', 'คลิปที่ติ๊กไว้จะกลายเป็นคลิปสั้นแยกกัน เอาติ๊กออกจากที่ไม่ต้องการ แล้วส่งออก'],
+    readyOne: ['1 short ready', 'Short ၁ ခု အသင့်ဖြစ်ပါပြီ', 'คลิปพร้อม 1 คลิป'],
+    cover: ['Hide original subtitles', 'မူရင်းစာတန်း ဖုံးရန်', 'ซ่อนคำบรรยายเดิม'], coverHint: ['Blurs the video’s own burned-in text', 'ဗီဒီယိုတွင် ပါပြီးသား စာကို blur လုပ်သည်', 'เบลอข้อความเดิมในวิดีโอ'],
+    coverArea: ['Cover position', 'ဖုံးမည့် နေရာ', 'ตำแหน่งที่ปิด'],
     sampleTitle: ['Wonders that challenge our minds', 'ကမ္ဘာကြီးရဲ့ အံ့ဩစရာများ', 'สิ่งมหัศจรรย์ที่ท้าทายความคิด'],
     sampleWords: ['Wonders that challenge our mind', 'ဒီ သတ္တဝါ က အရမ်း ထူးဆန်း တယ်', 'สิ่ง มหัศจรรย์ ที่ ท้าทาย เรา'],
 } as const;

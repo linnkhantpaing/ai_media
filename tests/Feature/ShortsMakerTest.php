@@ -11,6 +11,7 @@ use App\Services\Media\MediaPipeline;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\ShortsCaptions;
 use App\Services\Media\ShortsPlanner;
+use App\Services\Media\ShortsRenderer;
 use App\Services\PackageCatalog;
 use App\Services\UsageLedger;
 use App\Support\MediaSettings;
@@ -173,6 +174,17 @@ class ShortsMakerTest extends TestCase
         $this->assertStringContainsString('Style: Cap,Padauk', $burmese);
         $quiet = $captions->script($clip, $this->settings(['caption_words' => false]), 1080, 1920);
         $this->assertStringNotContainsString(',Cap,', $quiet);
+    }
+
+    public function test_original_subtitles_can_be_blurred_before_framing(): void
+    {
+        $renderer = app(ShortsRenderer::class);
+        $plain = $renderer->graph('smart', 0.4, 1080, 1920, 8, 'a.ass', false);
+        $covered = $renderer->graph('smart', 0.4, 1080, 1920, 8, 'a.ass', false, ['top' => 0.78, 'height' => 0.16]);
+        $this->assertStringNotContainsString('[clean]', $plain);
+        $this->assertStringContainsString('crop=iw:ih*0.16:0:ih*0.78', $covered);
+        $this->assertStringContainsString('[clean]scale=1080:1920', $covered);
+        $this->assertFalse(MediaSettings::normalize([])['shorts_cover']);
     }
 
     public function test_beats_fall_back_to_the_transcript_when_the_ai_beats_are_unusable(): void

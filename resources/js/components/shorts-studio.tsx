@@ -33,10 +33,9 @@ export function CaptionStage({ style, color, words, active, keyWord = '', title,
 }
 
 /** Loops a sample sentence word by word so every style can be seen moving. */
-function useDemo(words: string[], speed = 520) {
+function useDemo(words: string[], speed = 520, perLine = 3) {
     const [step, setStep] = useState(0);
     useEffect(() => { const timer = setInterval(() => setStep((value) => value + 1), speed); return () => clearInterval(timer); }, [speed]);
-    const perLine = 3;
     const lines = Math.max(1, Math.ceil(words.length / perLine));
     const total = lines * (perLine + 1);
     const position = step % total;
@@ -48,11 +47,13 @@ function useDemo(words: string[], speed = 520) {
 function DemoStage({ style, settings, compact = false }: { style: CaptionStyle; settings: MediaSettings; compact?: boolean }) {
     const t = useShortsText();
     const sample = useMemo(() => t('sampleWords').split(' '), [t]);
-    const demo = useDemo(sample);
-    return <CaptionStage style={style} color={settings.caption_color ?? '#FFD400'} words={demo.words} active={demo.active} beat={demo.beat} progress={demo.progress}
-        keyWord={sample[2]} title={t('sampleTitle')} showTitle={settings.caption_title !== false} showWords={settings.caption_words !== false}
-        position={settings.caption_position ?? 'middle'} size={compact ? 1 : settings.caption_size ?? 1} upper={settings.caption_case !== 'normal'} className={compact ? 'is-compact' : ''}>
+    const demo = useDemo(compact ? sample.slice(0, 4) : sample, 520, compact ? 2 : 3);
+    // The compact chip is a small landscape swatch: only the animated words, no title or bar.
+    return <CaptionStage style={style} color={settings.caption_color ?? '#FFD400'} words={demo.words} active={demo.active} beat={demo.beat} progress={compact ? 0 : demo.progress}
+        keyWord={sample[2]} title={t('sampleTitle')} showTitle={!compact && settings.caption_title !== false} showWords={compact || settings.caption_words !== false}
+        position={compact ? 'middle' : settings.caption_position ?? 'middle'} size={compact ? 1 : settings.caption_size ?? 1} upper={settings.caption_case !== 'normal'} className={compact ? 'is-chip' : ''}>
         <div className="sc-demo-bg" />
+        {!compact && settings.shorts_cover && <i className="sc-cover" style={{ top: (settings.cover_top ?? 0.78) * 100 + '%', height: (settings.cover_height ?? 0.16) * 100 + '%' }} />}
     </CaptionStage>;
 }
 
@@ -64,11 +65,11 @@ export function ShortsOptions({ settings, change, disabled, languages }: { setti
     const style = settings.caption_style ?? 'pop';
     const row = (icon: IconName, label: string, content: ReactNode, extra = '') => <div className={'source-option-row sh-row ' + extra}><div className="source-row-label"><StudioIcon name={icon} />{label}</div>{content}</div>;
     const chips = <K extends keyof MediaSettings>(key: K, options: [string, string, string?][]) => <div className="sh-chips" role="group">{options.map(([value, label, hint]) => <button type="button" key={value} disabled={disabled} aria-pressed={settings[key] === value} className={settings[key] === value ? 'is-selected' : ''} onClick={() => change(key, value as MediaSettings[K])}><strong>{label}</strong>{hint && <small>{hint}</small>}</button>)}</div>;
-    const toggle = (key: 'caption_title' | 'caption_words', label: string, hint: string) => <label className={'sh-toggle' + (settings[key] !== false ? ' is-on' : '')}><input type="checkbox" role="switch" disabled={disabled} checked={settings[key] !== false} onChange={(event) => change(key, event.target.checked)} /><span><strong>{label}</strong><small>{hint}</small></span></label>;
+    const toggle = (key: 'caption_title' | 'caption_words' | 'shorts_cover', label: string, hint: string, on = settings[key] !== false) => <label className={'sh-toggle' + (on ? ' is-on' : '')}><input type="checkbox" role="switch" disabled={disabled} checked={on} onChange={(event) => change(key, event.target.checked)} /><span><strong>{label}</strong><small>{hint}</small></span></label>;
     return <div className="sh-options">
         <p className="sh-intro"><StudioIcon name="sparkles" />{t('shortsHint')}</p>
         <div className="sh-pair">
-            {row('layers', t('count'), <div className="sh-stepper"><button type="button" disabled={disabled || count <= 1} aria-label="−" onClick={() => change('shorts_count', count - 1)}>−</button><strong>{count}</strong><button type="button" disabled={disabled || count >= 10} aria-label="+" onClick={() => change('shorts_count', count + 1)}>+</button></div>)}
+            {row('layers', t('count'), <div className="sh-stepper"><button type="button" disabled={disabled || count <= 1} aria-label="−" onClick={() => change('shorts_count', count - 1)}>−</button><strong>{count}</strong><button type="button" disabled={disabled || count >= 10} aria-label="+" onClick={() => change('shorts_count', count + 1)}>+</button></div>, 'is-inline')}
             {row('clock', t('length'), chips('shorts_length', [['short', t('len_short'), t('lenShortHint')], ['medium', t('len_medium'), t('lenMediumHint')], ['long', t('len_long'), t('lenLongHint')]]))}
         </div>
         {row('captions', t('captionStyle'), <div className="sh-style-grid" role="radiogroup" aria-label={t('captionStyle')}>{captionStyles.map((value) => <button type="button" role="radio" key={value} aria-checked={style === value} disabled={disabled} className={'sh-style-card' + (style === value ? ' is-selected' : '')} onClick={() => change('caption_style', value)}><DemoStage style={value} settings={settings} compact /><span>{t('style_' + value)}{style === value && <StudioIcon name="check" />}</span></button>)}</div>, 'is-stack')}
@@ -79,7 +80,8 @@ export function ShortsOptions({ settings, change, disabled, languages }: { setti
                 <div className="sh-field"><span>{t('captionLang')}</span><SelectField label={t('captionLang')} value={settings.caption_lang ?? 'original'} disabled={disabled} options={[{ value: 'original', label: t('original') }, ...languages]} onChange={(value) => change('caption_lang', value)} /></div>
                 <div className="sh-field"><span>{t('position')}</span>{chips('caption_position', [['upper', t('pos_upper')], ['middle', t('pos_middle')], ['lower', t('pos_lower')]])}</div>
                 <label className="sh-field sh-range"><span>{t('size')}<b>{Math.round((settings.caption_size ?? 1) * 100)}%</b></span><input type="range" min={0.7} max={1.4} step={0.05} disabled={disabled} value={settings.caption_size ?? 1} onChange={(event) => change('caption_size', Number(event.target.value))} /></label>
-                <div className="sh-toggles">{toggle('caption_title', t('titleOn'), t('titleOnHint'))}{toggle('caption_words', t('wordsOn'), t('wordsOnHint'))}<label className={'sh-toggle' + (settings.caption_case !== 'normal' ? ' is-on' : '')}><input type="checkbox" role="switch" disabled={disabled} checked={settings.caption_case !== 'normal'} onChange={(event) => change('caption_case', event.target.checked ? 'upper' : 'normal')} /><span><strong>{t('upper')}</strong><small>ABC</small></span></label></div>
+                <div className="sh-toggles">{toggle('caption_title', t('titleOn'), t('titleOnHint'))}{toggle('caption_words', t('wordsOn'), t('wordsOnHint'))}<label className={'sh-toggle' + (settings.caption_case !== 'normal' ? ' is-on' : '')}><input type="checkbox" role="switch" disabled={disabled} checked={settings.caption_case !== 'normal'} onChange={(event) => change('caption_case', event.target.checked ? 'upper' : 'normal')} /><span><strong>{t('upper')}</strong><small>ABC</small></span></label>{toggle('shorts_cover', t('cover'), t('coverHint'), !!settings.shorts_cover)}</div>
+                {settings.shorts_cover && <label className="sh-field sh-range"><span>{t('coverArea')}<b>{Math.round((settings.cover_top ?? 0.78) * 100)}%</b></span><input type="range" min={0.5} max={0.92} step={0.01} disabled={disabled} value={settings.cover_top ?? 0.78} onChange={(event) => change('cover_top', Math.min(Number(event.target.value), 1 - (settings.cover_height ?? 0.16)))} /></label>}
             </div>
         </div>
         {row('monitor', t('framing'), chips('shorts_framing', [['smart', t('frame_smart'), t('frame_smartHint')], ['center', t('frame_center'), t('frame_centerHint')], ['blur', t('frame_blur'), t('frame_blurHint')]]), 'is-stack')}
@@ -126,9 +128,21 @@ function ClipPreview({ project, clip, settings }: { project: MediaProject; clip:
             upper={settings.caption_case !== 'normal'} progress={(time - clip.start) / Math.max(0.1, clip.end - clip.start)}>
             {framing === 'blur' && project.metadata?.poster && <img className="sc-blur-bg" src={project.links.poster} alt="" />}
             <video ref={video} className={'sc-video is-' + framing} src={project.links.source + '#t=' + clip.start.toFixed(2)} poster={project.metadata?.poster ? project.links.poster : undefined} preload="metadata" playsInline style={{ objectPosition: focus * 100 + '% 50%' }} onClick={() => void toggle()} />
+            {settings.shorts_cover && <i className="sc-cover" style={coverBand(settings, project, framing)} />}
         </CaptionStage>
         <button type="button" className={'sh-play' + (playing ? ' is-playing' : '')} aria-label={t(playing ? 'pause' : 'play')} onClick={() => void toggle()}><StudioIcon name={playing ? 'pause' : 'play'} /></button>
     </div>;
+}
+
+/** Where the blurred band over the source's own subtitles lands on the 9:16 canvas. */
+function coverBand(settings: MediaSettings, project: MediaProject, framing: string): CSSProperties {
+    const top = settings.cover_top ?? 0.78;
+    const height = settings.cover_height ?? 0.16;
+    if (framing !== 'blur') return { top: top * 100 + '%', height: height * 100 + '%' };
+    const w = project.metadata?.width || 16;
+    const h = project.metadata?.height || 9;
+    const share = Math.min(1, (9 * h) / (16 * w));
+    return { top: ((1 - share) / 2 + share * top) * 100 + '%', height: share * height * 100 + '%' };
 }
 
 export function ShortsReview({ project, clips, settings, disabled, onChange, actions }: { project: MediaProject; clips: ShortClip[]; settings: MediaSettings; disabled: boolean; onChange: (next: ShortClip[]) => void; actions: ReactNode }) {
@@ -139,7 +153,7 @@ export function ShortsReview({ project, clips, settings, disabled, onChange, act
     const time = (value: number) => Math.max(0, Math.min(duration, Math.round(value * 10) / 10));
     const included = clips.filter((clip) => clip.included !== false).length;
     return <section className="sh-review">
-        <header className="sh-review-head"><div><h2><StudioIcon name="layers" />{t('pickClips')}</h2><p>{t('selected', { count: included, total: clips.length })} · {t('previewNote')}</p></div><div className="sh-review-actions">{actions}</div></header>
+        <p className="sh-status" role="status"><span className="sh-status-icon"><StudioIcon name="layers" /></span><strong>{t('selected', { count: included, total: clips.length })}</strong><small>{t('pickHint')}</small>{actions}</p>
         <div className="sh-clip-grid">{clips.map((clip, index) => {
             const off = clip.included === false;
             const length = clip.end - clip.start;
@@ -147,7 +161,7 @@ export function ShortsReview({ project, clips, settings, disabled, onChange, act
             return <article key={id} className={'sh-clip' + (off ? ' is-off' : '')}>
                 <ClipPreview project={project} clip={clip} settings={settings} />
                 <div className="sh-clip-body">
-                    <div className="sh-clip-top"><span className="sh-rank">#{index + 1}</span><span className={'sh-score' + ((clip.score ?? 0) >= 80 ? ' is-hot' : '')} title={t('score')}><StudioIcon name="bolt" />{clip.score ?? '—'}</span><label className={'sh-include' + (off ? '' : ' is-on')}><input type="checkbox" role="switch" checked={!off} disabled={disabled} onChange={(event) => update(index, { included: event.target.checked })} /><span>{t('include')}</span></label></div>
+                    <div className="sh-clip-top"><span className="sh-rank">#{index + 1}</span><span className={'sh-score' + ((clip.score ?? 0) >= 80 ? ' is-hot' : '')} title={t('scoreHint')}><StudioIcon name="bolt" />{clip.score ?? '—'}<small>{t('score')}</small><StudioIcon name="info" /></span><label className={'sh-include' + (off ? '' : ' is-on')}><input type="checkbox" role="switch" checked={!off} disabled={disabled} onChange={(event) => update(index, { included: event.target.checked })} /><span>{t('include')}</span></label></div>
                     <label className="sh-input"><span>{t('title')}</span><input value={clip.title ?? ''} maxLength={80} disabled={disabled} onChange={(event) => update(index, { title: event.target.value, text: event.target.value })} /></label>
                     <div className="sh-times">
                         {(['start', 'end'] as const).map((edge) => <div className="sh-time" key={edge}><span>{t(edge)}</span><div><button type="button" disabled={disabled} onClick={() => update(index, { [edge]: time(clip[edge] - 0.5) })}>−</button><strong>{formatTime(clip[edge])}</strong><button type="button" disabled={disabled} onClick={() => update(index, { [edge]: time(clip[edge] + 0.5) })}>+</button></div></div>)}
@@ -167,7 +181,7 @@ export function ShortsResults({ project, actions }: { project: MediaProject; act
     const clips = project.shorts ?? [];
     function downloadAll() { clips.forEach((clip, i) => setTimeout(() => { const a = document.createElement('a'); a.href = clip.download; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, i * 700)); }
     return <section className="sh-results">
-        <header className="sh-review-head"><div><h2><StudioIcon name="check" />{t('readyTitle', { count: clips.length })}</h2><p>{t('readyHint')}</p></div><div className="sh-review-actions">{clips.length > 1 && <button type="button" className="media-button" onClick={downloadAll}><StudioIcon name="download" />{t('downloadAll')}</button>}{actions}</div></header>
+        <p className="sh-status" role="status"><span className="sh-status-icon"><StudioIcon name="check" /></span><strong>{t(clips.length === 1 ? 'readyOne' : 'readyTitle', { count: clips.length })}</strong><small>{t('readyHint')}</small>{clips.length > 1 && <button type="button" className="sh-status-action" onClick={downloadAll}><StudioIcon name="download" />{t('downloadAll')}</button>}{actions}</p>
         <div className="sh-result-grid">{clips.map((clip) => <article key={clip.index} className="sh-result">
             <div className="sh-result-video"><video controls playsInline preload="none" poster={clip.poster} src={clip.video} /></div>
             <div className="sh-result-body"><strong title={clip.title}>{clip.title || '#' + (clip.index + 1)}</strong><small><StudioIcon name="clock" />{formatTime(clip.duration)} · {clip.width}×{clip.height} · {formatBytes(clip.bytes)}</small><a className="media-button primary" href={clip.download}><StudioIcon name="download" />{t('download')}</a></div>

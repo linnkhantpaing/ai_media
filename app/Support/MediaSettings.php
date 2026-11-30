@@ -31,7 +31,7 @@ final class MediaSettings
         'subtitle_position' => 'bottom', 'subtitle_opacity' => 0.5, 'quality' => 'source', 'fit_script_to_speed' => false,
         // Shorts Maker
         'shorts_count' => 3, 'shorts_length' => 'medium', 'shorts_framing' => 'smart', 'caption_style' => 'pop', 'caption_lang' => 'original',
-        'caption_title' => true, 'caption_words' => true, 'caption_position' => 'middle', 'caption_color' => '#FFD400', 'caption_size' => 1.0, 'caption_case' => 'upper',
+        'caption_title' => true, 'caption_words' => true, 'caption_position' => 'middle', 'caption_color' => '#FFD400', 'caption_size' => 1.0, 'caption_case' => 'upper', 'shorts_cover' => false,
     ];
 
     public const CAPTION_STYLES = ['pop', 'karaoke', 'bounce', 'neon', 'marker', 'typewriter', 'comic', 'minimal'];
@@ -59,7 +59,7 @@ final class MediaSettings
     public static function normalize(array $settings): array
     {
         $result = array_replace([...self::DEFAULTS, ...self::STUDIO_DEFAULTS], array_intersect_key($settings, [...self::DEFAULTS, ...self::STUDIO_DEFAULTS]));
-        foreach (['review_before_render', 'keep_background', 'burn_subtitles', 'duck_background', 'subtitle_bold', 'subtitle_background', 'fit_script_to_speed', 'caption_title', 'caption_words'] as $key) {
+        foreach (['review_before_render', 'keep_background', 'burn_subtitles', 'duck_background', 'subtitle_bold', 'subtitle_background', 'fit_script_to_speed', 'caption_title', 'caption_words', 'shorts_cover'] as $key) {
             $result[$key] = filter_var($result[$key], FILTER_VALIDATE_BOOL);
         }
         foreach (['speech_rate', 'voice_volume', 'background_volume', 'cover_top', 'cover_height', 'subtitle_lift', 'max_video_speed', 'voice_pitch', 'subtitle_size', 'subtitle_outline', 'subtitle_shadow', 'subtitle_opacity', 'caption_size'] as $key) {

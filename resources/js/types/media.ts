@@ -12,7 +12,7 @@ export interface MediaSettings {
     cover_style: 'smart_blur' | 'dark_box' | 'blur_strip'; cover_top: number; cover_height: number;
     subtitle_color: string; subtitle_lift: number; max_video_speed: number;
     shorts_count?:number; shorts_length?:'short'|'medium'|'long'; shorts_framing?:'smart'|'center'|'blur'; caption_style?:CaptionStyle; caption_lang?:string;
-    caption_title?:boolean; caption_words?:boolean; caption_position?:'upper'|'middle'|'lower'; caption_color?:string; caption_size?:number; caption_case?:'upper'|'normal';
+    caption_title?:boolean; caption_words?:boolean; caption_position?:'upper'|'middle'|'lower'; caption_color?:string; caption_size?:number; caption_case?:'upper'|'normal'; shorts_cover?:boolean;
 }
 export type CaptionStyle='pop'|'karaoke'|'bounce'|'neon'|'marker'|'typewriter'|'comic'|'minimal';
 export interface ShortBeat { start:number; end:number; text:string; highlight?:string }

@@ -42,6 +42,7 @@ class UpdateMediaSettingsRequest extends FormRequest
             'settings.caption_color' => ['sometimes', 'regex:/^#[a-fA-F0-9]{6}$/'],
             'settings.caption_size' => ['sometimes', 'numeric', 'between:0.7,1.4'],
             'settings.caption_case' => ['sometimes', Rule::in(['upper', 'normal'])],
+            'settings.shorts_cover' => ['sometimes', 'boolean'],
             'settings.narration_lang' => ['sometimes', Rule::in(array_diff(MediaSettings::LANGUAGES, ['auto']))],
             'settings.subtitle_lang' => ['sometimes', Rule::in([...array_diff(MediaSettings::LANGUAGES, ['auto']), 'same'])],
             'settings.target_seconds' => ['sometimes', 'integer', 'between:30,3600'],
