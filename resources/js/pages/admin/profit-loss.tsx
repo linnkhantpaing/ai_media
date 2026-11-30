@@ -233,7 +233,6 @@ function ExpensesDialog({ report, endpoints, mmk, monthLabel, onClose, onChanged
                 </form>}
             {report.expenses.length === 0 && !open && <p className="pl-empty">{t('noExpenses')}</p>}
         </div>
-        <footer className="accounts-dialog-footer"><button type="button" className="media-button" onClick={onClose}>{t('close')}</button></footer>
     </MediaDialog>;
 }
 

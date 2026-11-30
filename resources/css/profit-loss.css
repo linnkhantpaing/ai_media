@@ -164,7 +164,8 @@
 .pl-add:disabled{opacity:.5;cursor:not-allowed}
 .pl-add svg{width:14px;height:14px}
 .pl-form{display:grid;gap:12px}
-.pl-expenses .pl-form{padding:14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--primary) 30%,var(--border));background:color-mix(in srgb,var(--primary) 4%,transparent)}
+.pl-expenses .pl-form{padding:0}
+.pl-expense-list+.pl-form{padding-top:14px;border-top:1px solid var(--border)}
 .pl-form h3{display:flex;align-items:center;gap:7px;margin:0;font-size:12px;color:var(--text)}
 .pl-form h3 svg{width:15px;height:15px;color:var(--primary)}
 .pl-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
