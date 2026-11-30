@@ -1,7 +1,8 @@
 import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 
-export function ActionTooltip({ label, children, visible = false }: { label: string; children: ReactElement<{ 'aria-describedby'?: string }>; visible?: boolean }) {
+/** `heading` turns the bubble into a wider, left-aligned card (a bold first line over the label). */
+export function ActionTooltip({ label, heading, children, visible = false }: { label: string; heading?: string; children: ReactElement<{ 'aria-describedby'?: string }>; visible?: boolean }) {
     const id = useId();
     const anchor = useRef<HTMLSpanElement>(null);
     const bubble = useRef<HTMLDivElement>(null);
@@ -22,7 +23,7 @@ export function ActionTooltip({ label, children, visible = false }: { label: str
         const above = trigger.top >= tooltip.height + gap + margin;
         const top = above ? trigger.top - tooltip.height - gap : Math.min(trigger.bottom + gap, window.innerHeight - tooltip.height - margin);
         setPosition({ left, top, arrow: Math.max(10, Math.min(trigger.left + trigger.width / 2 - left, tooltip.width - 10)), placement: above ? 'top' : 'bottom' });
-    }, [shown, label]);
+    }, [shown, label, heading]);
 
     useEffect(() => {
         if (!shown) return;
@@ -45,9 +46,9 @@ export function ActionTooltip({ label, children, visible = false }: { label: str
         onClick={() => { dismissFocus.current = true; setOpen(false); }}
         onKeyDown={event => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); } }}>
         {cloneElement(children, { 'aria-describedby': shown ? id : undefined })}
-        {shown && createPortal(<div ref={bubble} id={id} role="tooltip" popover="manual" className="action-tooltip-bubble" data-placement={position.placement}
+        {shown && createPortal(<div ref={bubble} id={id} role="tooltip" popover="manual" className={'action-tooltip-bubble' + (heading ? ' is-rich' : '')} data-placement={position.placement}
             style={{ left: position.left, top: position.top, '--tooltip-arrow': position.arrow + 'px' } as CSSProperties}>
-            {label}<i className="action-tooltip-arrow" aria-hidden="true" />
+            {heading ? <><strong>{heading}</strong><span>{label}</span></> : label}<i className="action-tooltip-arrow" aria-hidden="true" />
         </div>, document.body)}
     </span>;
 }

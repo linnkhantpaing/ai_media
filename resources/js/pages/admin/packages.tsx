@@ -13,7 +13,7 @@ import { useToast } from '@/lib/toast';
 import type { CatalogPackage, PackageAction, PackageCapabilities, PackageDefinition, PackageDetails, PackageFeature, PackageList, PackageType, WorkflowAccess, WorkflowKey } from '@/types/packages';
 const workflowKeys:WorkflowKey[]=['movie','translate','subtitles','shorts'];
 const workflowFeature:Record<WorkflowKey,PackageFeature>={movie:'movie',translate:'dub',subtitles:'subs',shorts:'shorts'};
-const workflowIcon:Record<WorkflowKey,IconName>={movie:'file',translate:'globe',subtitles:'captions',shorts:'phone'};
+const workflowIcon:Record<WorkflowKey,IconName>={movie:'file',translate:'globe',subtitles:'captions',shorts:'scissors'};
 const accessWords:Record<WorkflowAccess,PackageWord>={included:'accessIncluded',locked:'accessLocked',hidden:'accessHidden'};
 const features:PackageFeature[]=['local','youtube','movie','dub','subs','mp4','srt','audio','script_edit','voice_preview','video_preview','subtitle_style','cover_subtitles','layout','keep_background'];
 const fieldWords:Record<string,PackageWord>={name:'name',code:'code',type:'type',currency:'currency',price:'price',price_minor:'price',validity_days:'validity',included_minutes:'allowance',video_limit:'videoLimit',storage_gib:'storageLimit',max_video_seconds:'maxDuration',max_upload_mib:'maxUpload',concurrency:'concurrency',queue_limit:'queue',retention_days:'retention',preview_daily_limit:'previewLimit',max_resolution:'maxResolution',description:'shortDescription',note:'note',features:'features',reason:'reason',confirm_version:'reviewChanges',status:'status'};

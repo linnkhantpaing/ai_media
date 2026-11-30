@@ -246,3 +246,33 @@
 .source-option-row.sh-row.is-length .source-row-label{flex:0 0 auto}
 .source-option-row.sh-row.is-length .sh-chips{flex:1;min-width:0}
 @media(max-width:760px){.source-option-row.sh-row.is-length{display:grid!important;grid-template-columns:1fr}}
+
+/* ── Round 3: compact clip cards that fit any width ───────────────────────── */
+.sh-clip-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:12px}
+.sh-clip{grid-template-columns:clamp(112px,32%,168px) minmax(0,1fr);gap:12px;padding:10px;border-radius:15px;border:1px solid color-mix(in srgb,var(--primary) 14%,var(--border));box-shadow:0 6px 18px #00000026;transition:opacity .2s,border-color .2s,box-shadow .2s}
+.sh-clip:hover{border-color:color-mix(in srgb,var(--primary) 38%,var(--border));box-shadow:0 10px 26px #00000033}
+.sh-clip-body{container-type:inline-size;gap:9px}
+.sh-clip-top{flex-wrap:wrap;gap:6px}
+.sh-rank{font-size:11px}
+/* Viral score: small pill, colour by tier, a thin meter along its foot */
+.sh-score{--tier:var(--text-muted);position:relative;display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 8px 0 6px;overflow:hidden;border:1px solid color-mix(in srgb,var(--tier) 38%,transparent);border-radius:8px;background:color-mix(in srgb,var(--tier) 12%,transparent);color:var(--tier);font-size:11px;font-weight:800;line-height:1;cursor:help;outline:0;transition:transform .15s,box-shadow .15s}
+.sh-score.is-hot{--tier:#FF7A45;color:#FF9466;background:color-mix(in srgb,#FF7A45 14%,transparent)}
+.sh-score.is-warm{--tier:var(--warning)}
+.sh-score.is-cool{--tier:var(--mint)}
+.sh-score b{font-variant-numeric:tabular-nums;color:inherit}
+.sh-score svg{width:12px!important;height:12px!important}
+.sh-score i{position:absolute;left:0;bottom:0;width:var(--sh-score);height:2px;border-radius:2px;background:var(--tier)}
+.sh-score:hover,.sh-score:focus-visible{transform:translateY(-1px);box-shadow:0 4px 12px color-mix(in srgb,var(--tier) 30%,transparent)}
+.sh-length{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:8px;background:color-mix(in srgb,var(--primary) 11%,transparent);color:var(--text);font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.sh-length svg{width:12px;height:12px;color:var(--primary)}
+.sh-include{height:24px;padding:0 9px 0 7px;border-radius:8px;background:color-mix(in srgb,var(--text) 5%,transparent);font-size:10px}
+.sh-include.is-on{background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary)}
+.sh-include input{width:13px;height:13px;margin:0}
+.sh-input input{min-height:34px;font-size:11.5px}
+.sh-times{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.sh-time>div{min-width:0;padding:2px}
+.sh-time button{flex-shrink:0;width:24px;height:24px}
+.sh-time strong{min-width:0;font-size:11px;text-align:center;overflow:hidden;text-overflow:ellipsis}
+.sh-hook{padding:7px 9px;font-size:10px;line-height:1.6}
+@container (max-width:250px){.sh-times{grid-template-columns:1fr}}
+@media(max-width:480px){.sh-clip{grid-template-columns:96px minmax(0,1fr);gap:9px;padding:8px}.sh-preview{max-width:none;margin:0}.sh-preview .sh-play{transform:scale(.8)}}

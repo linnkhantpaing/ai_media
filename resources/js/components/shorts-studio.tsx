@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ActionTooltip } from '@/components/action-tooltip';
 import { StudioIcon, type IconName } from '@/components/studio-icon';
 import { SelectField } from '@/components/media-workflow';
 import { formatBytes, formatTime } from '@/lib/media-api';
@@ -145,6 +146,8 @@ function coverBand(settings: MediaSettings, project: MediaProject, framing: stri
     return { top: ((1 - share) / 2 + share * top) * 100 + '%', height: share * height * 100 + '%' };
 }
 
+const scoreTier = (score?: number | null) => (score == null ? 'none' : score >= 80 ? 'hot' : score >= 60 ? 'warm' : 'cool');
+
 export function ShortsReview({ project, clips, settings, disabled, onChange, actions }: { project: MediaProject; clips: ShortClip[]; settings: MediaSettings; disabled: boolean; onChange: (next: ShortClip[]) => void; actions: ReactNode }) {
     const t = useShortsText();
     const [open, setOpen] = useState<string | null>(null);
@@ -161,11 +164,10 @@ export function ShortsReview({ project, clips, settings, disabled, onChange, act
             return <article key={id} className={'sh-clip' + (off ? ' is-off' : '')}>
                 <ClipPreview project={project} clip={clip} settings={settings} />
                 <div className="sh-clip-body">
-                    <div className="sh-clip-top"><span className="sh-rank">#{index + 1}</span><span className={'sh-score' + ((clip.score ?? 0) >= 80 ? ' is-hot' : '')} title={t('scoreHint')}><StudioIcon name="bolt" />{clip.score ?? '—'}<small>{t('score')}</small><StudioIcon name="info" /></span><label className={'sh-include' + (off ? '' : ' is-on')}><input type="checkbox" role="switch" checked={!off} disabled={disabled} onChange={(event) => update(index, { included: event.target.checked })} /><span>{t('include')}</span></label></div>
+                    <div className="sh-clip-top"><span className="sh-rank">#{index + 1}</span><ActionTooltip heading={t('score') + ': ' + (clip.score ?? '—') + ' / 100'} label={t('scoreHint')}><span tabIndex={0} className={'sh-score is-' + scoreTier(clip.score)} aria-label={t('score') + ' ' + (clip.score ?? '—')}><StudioIcon name="bolt" /><b>{clip.score ?? '—'}</b><i style={{ '--sh-score': (clip.score ?? 0) + '%' } as CSSProperties} /></span></ActionTooltip><span className="sh-length"><StudioIcon name="clock" />{Math.round(length)}s</span><label className={'sh-include' + (off ? '' : ' is-on')}><input type="checkbox" role="switch" checked={!off} disabled={disabled} onChange={(event) => update(index, { included: event.target.checked })} /><span>{t('include')}</span></label></div>
                     <label className="sh-input"><span>{t('title')}</span><input value={clip.title ?? ''} maxLength={80} disabled={disabled} onChange={(event) => update(index, { title: event.target.value, text: event.target.value })} /></label>
                     <div className="sh-times">
                         {(['start', 'end'] as const).map((edge) => <div className="sh-time" key={edge}><span>{t(edge)}</span><div><button type="button" disabled={disabled} onClick={() => update(index, { [edge]: time(clip[edge] - 0.5) })}>−</button><strong>{formatTime(clip[edge])}</strong><button type="button" disabled={disabled} onClick={() => update(index, { [edge]: time(clip[edge] + 0.5) })}>+</button></div></div>)}
-                        <div className="sh-time is-length"><span>{t('duration')}</span><strong>{Math.round(length)}s</strong></div>
                     </div>
                     {clip.hook && <p className="sh-hook"><StudioIcon name="sparkles" /><span><b>{t('why')}</b>{clip.hook}</span></p>}
                     <button type="button" className="sh-captions-toggle" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}><StudioIcon name="captions" />{t('editCaptions')} <small>({clip.beats?.length ?? 0})</small><StudioIcon name="chevron" /></button>

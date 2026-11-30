@@ -386,7 +386,7 @@ function QuickStart({plan}:{plan:DashboardPlan|null}){
   {key:'movie',icon:<StudioIcon name="triangle-play"/>},
   {key:'translate',icon:<StudioIcon name="translate"/>},
   {key:'subtitles',icon:<b>Aa</b>},
-  {key:'shorts',icon:<StudioIcon name="phone"/>},
+  {key:'shorts',icon:<StudioIcon name="scissors"/>},
  ];
  const base=frameLinks.newProject!;
  return <section className="db-card db-quick">

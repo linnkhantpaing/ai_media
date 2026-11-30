@@ -154,3 +154,13 @@
 .source-duration-choices button.is-locked{opacity:.8;border-color:color-mix(in srgb,var(--mint) 30%,transparent)}
 .source-duration-choices button.is-locked svg{color:var(--mint)}
 @media(max-width:600px){.source-output-choices button.is-locked{padding-top:28px}.source-pro-badge{top:6px;right:6px;padding:2px 6px;font-size:8px}.source-paid-hint{font-size:9px;line-height:1.5;text-align:center}.source-paid-hint svg{display:none}}
+/* Minutes this video will use: a small status chip beside "min left"; details live in its tooltip */
+.allowance-chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border:1px solid color-mix(in srgb,var(--mint) 30%,var(--border));border-radius:999px;background:color-mix(in srgb,var(--mint) 8%,var(--surface));color:var(--text-secondary);font-size:10.5px;white-space:nowrap;cursor:help;outline:0;transition:border-color .15s,background .15s}
+.allowance-chip b{color:var(--text);font-weight:800}
+.allowance-chip svg{width:13px!important;height:13px!important;color:var(--mint)}
+.allowance-chip svg:last-child{width:12px!important;height:12px!important;color:var(--text-muted)}
+.allowance-chip:hover,.allowance-chip:focus-visible{border-color:var(--mint);background:color-mix(in srgb,var(--mint) 14%,var(--surface))}
+.allowance-chip.is-short{border-color:color-mix(in srgb,var(--error) 45%,var(--border));background:color-mix(in srgb,var(--error) 9%,var(--surface))}
+.allowance-chip.is-short svg:first-child{color:var(--error)}
+.source-next-row>.action-tooltip-anchor{margin-right:auto}
+.source-next-row>.source-minutes-left:has(+.action-tooltip-anchor){margin-right:0}

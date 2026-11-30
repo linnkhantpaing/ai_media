@@ -3,6 +3,7 @@ import type {SharedData} from '@/types';
 const words:Record<string,readonly [string,string,string]>={
  "notEnough": ["Not enough minutes left for this video.","ဤဗီဒီယိုအတွက် မိနစ် မလောက်ပါ။","นาทีคงเหลือไม่พอสำหรับวิดีโอนี้"],
  "buyMinutes": ["Buy minutes","မိနစ် ထပ်ဝယ်ရန်","ซื้อนาทีเพิ่ม"],
+ "thisVideo": ["This video","ဒီဗီဒီယို","วิดีโอนี้"],
  "estimate": [
   "Minutes this video will use",
   "ဤဗီဒီယိုအတွက် သုံးမည့် မိနစ်",
