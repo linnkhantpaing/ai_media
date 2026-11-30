@@ -1210,3 +1210,13 @@ Admin → Operations → **Scheduled Tasks** (`/admin/operations/schedules`) sho
 - **States**: running, queued (Run now waiting), failed (latest finished run failed; it runs again on schedule by itself), late (scheduler alive but the last due time was missed), success, never. A run left `running` past its time limit is closed as failed (server or process restart).
 - **Run now**: `POST /admin/operations/schedules/{task}/run` with `confirm` queues a manual run (one at a time per task, audited as `operations.task_run_requested`); the every-minute `runRequested()` starts it, so a web request never runs a long task.
 - **Notices**: `schedule_failed` per task (resolved by the next good run) and `scheduler_stopped`; both open Scheduled Tasks. The Admin dashboard System panel shows a Scheduled Tasks badge and the attention list counts failing tasks.
+
+## Implemented checkpoint - 2026-11-30: Profit & Loss report
+
+Admin → Reports → **Profit & Loss** (`/admin/reports/profit-loss`, `App\Services\ProfitLoss`). Months follow the platform timezone; presets this month / 3 / 6 / 12 months / this year / custom from–to month (max 24, never past the current month). All money is MMK; USD/THB use the rates in AI & Storage Costs.
+
+- **Revenue**: approved payments counted on `approved_at` (package sales vs `purpose = topup`), minus completed refunds on `completed_at`.
+- **Usage costs**: `AiCostReport::totals()` per month — AI cost per customer split into paying (customer had an approved payment before the month ended) and free, Admin provider tests separately, plus the daily storage estimate.
+- **Running costs**: `business_expenses` (server / domain / mail / marketing / salary / other). Monthly costs count the full amount in every month from `starts_on` to `ends_on` (open-ended when empty); one-time costs count in their month. Create / edit / delete are audited (`profit.expense_*`).
+- **Partner shares**: `profit_share_settings` (versioned JSON: reserve %, partners with stable ids and shares that must total 100%). A loss is not shared; a profit first keeps the reserve, then splits by share. The all-time balance per partner = share of the all-time net profit − `partner_payouts` (MMK, audited). Payouts do not change the profit.
+- Page: KPI cards, P&L statement, monthly revenue vs costs chart with tooltips, monthly table, free vs paying customers, revenue by package, running costs by category, partner shares and payout history; dialogs for running costs, partners and payouts.

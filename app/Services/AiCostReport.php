@@ -89,6 +89,38 @@ class AiCostReport
         ];
     }
 
+    /**
+     * Cost totals for any local-time range (used by Profit & Loss): AI cost per customer, AI cost of
+     * Admin provider checks, and the estimated storage cost, all in MMK, plus what is not priced yet.
+     *
+     * @return array{ai_by_user: array<int, float>, ai_check: float, storage_mmk: float, missing_models: list<string>, rates_missing: bool}
+     */
+    public function totals(CarbonImmutable $start, CarbonImmutable $end, string $timezone): array
+    {
+        $settings = $this->prices->current();
+        $missing = [];
+        $byUser = [];
+        $check = 0.0;
+        foreach ($this->rows($start, $end, $timezone) as $row) {
+            $usd = $this->prices->usd($row->model, (array) $row, $settings);
+            if ($usd === null) {
+                $missing[$row->model] = true;
+            }
+            $mmk = (float) ($this->prices->toMmk($usd ?? 0.0, 'USD', $settings) ?? 0.0);
+            if ($row->context === 'check') {
+                $check += $mmk;
+            } else {
+                $byUser[(int) $row->user_id] = ($byUser[(int) $row->user_id] ?? 0.0) + $mmk;
+            }
+        }
+        $storage = $this->storage($start, $end, $timezone);
+        $rate = (float) ($this->prices->toMmk((float) $settings['storage_gb_month'], 'USD', $settings) ?? 0.0);
+        $storageMmk = array_sum(array_map(fn ($bytes) => (float) $bytes / 1073741824 / 30 * $rate, $storage['daily']));
+
+        return ['ai_by_user' => $byUser, 'ai_check' => $check, 'storage_mmk' => $storageMmk,
+            'missing_models' => array_keys($missing), 'rates_missing' => $settings['usd_mmk'] === null];
+    }
+
     /** One project's individual AI calls (detail kept for 90 days). */
     public function project(string $projectId): array
     {
