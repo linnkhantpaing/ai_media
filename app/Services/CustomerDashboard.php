@@ -319,7 +319,9 @@ class CustomerDashboard
 
         return ['id' => $project->id, 'title' => $project->title,
             'type' => ($settings['workflow'] ?? '') === 'shorts' ? 'shorts' : (($settings['mode'] ?? 'subs') === 'subs' ? 'subtitles' : (($settings['workflow'] ?? 'movie') === 'translate' ? 'translate' : 'movie')),
-            'poster' => ($project->metadata['poster'] ?? false) ? route('media.file', [$project->id, 'poster'], false) : null,
+            // A finished Shorts project shows its first exported clip, not the uploaded source.
+            'poster' => ! empty($project->metadata['shorts'][0]['poster']) ? route('media.shorts.file', [$project->id, 0, 'poster'], false)
+                : (($project->metadata['poster'] ?? false) ? route('media.file', [$project->id, 'poster'], false) : null),
             'source' => $project->source_type === 'youtube' ? 'youtube' : 'upload'];
     }
 

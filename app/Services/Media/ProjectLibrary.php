@@ -26,7 +26,7 @@ class ProjectLibrary
         abort_if($status !== null && (! is_string($status) || ! isset(self::GROUPS[$status])), 404);
         $input = $request->validate([
             'q' => ['nullable', 'string', 'max:250'],
-            'mode' => ['nullable', Rule::in(['subs', 'dub'])],
+            'mode' => ['nullable', Rule::in(['subs', 'dub', 'shorts'])],
             'source' => ['nullable', Rule::in(['upload', 'youtube'])],
             'date' => ['nullable', Rule::in(['today', 'week', 'custom'])],
             'from' => ['nullable', 'required_if:date,custom', 'date_format:Y-m-d'],
@@ -46,8 +46,11 @@ class ProjectLibrary
             $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters['q']).'%';
             $query->whereRaw("(title LIKE ? ESCAPE '!' OR source_name LIKE ? ESCAPE '!')", [$term, $term]);
         }
-        if ($filters['mode'] !== '') {
-            $query->where('settings->mode', $filters['mode']);
+        if ($filters['mode'] === 'shorts') {
+            $query->where('settings->workflow', 'shorts');
+        } elseif ($filters['mode'] !== '') {
+            // Shorts keep the original audio (mode subs) but are their own type.
+            $query->where('settings->mode', $filters['mode'])->where(fn ($q) => $q->whereNull('settings->workflow')->orWhere('settings->workflow', '!=', 'shorts'));
         }
         if ($filters['source'] !== '') {
             $query->where('source_type', $filters['source']);

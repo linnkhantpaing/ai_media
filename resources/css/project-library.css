@@ -208,3 +208,14 @@ html[lang=my] .library-tag,html[lang=th] .library-tag { line-height: 1.9; }
 @keyframes library-spin { to { transform: rotate(360deg); } }
 @keyframes library-appear { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .project-library *, .library-menu { animation: none !important; transition: none !important; } }
+
+/* Shorts Maker projects: first exported clip as the poster, clip count, and every clip in the preview */
+.library-tag.is-mode.is-shorts{color:#FF8FB8;background:color-mix(in srgb,#E64980 16%,transparent)}
+.library-shorts-count{position:absolute;left:10px;bottom:10px;z-index:2;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;color:#fff;background:#000000b3;backdrop-filter:blur(4px)}
+.library-shorts-count svg{width:12px;height:12px}
+.library-shorts-preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:66vh;overflow-y:auto}
+.library-shorts-preview figure{display:grid;gap:6px;margin:0}
+.library-shorts-preview video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:#000}
+.library-shorts-preview figcaption{display:grid;gap:5px;min-width:0}
+.library-shorts-preview strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.library-shorts-preview .media-button{min-height:32px;font-size:10.5px}

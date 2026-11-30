@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 /**
@@ -174,6 +175,16 @@ class ShortsMakerTest extends TestCase
         $this->assertStringContainsString('Style: Cap,Padauk', $burmese);
         $quiet = $captions->script($clip, $this->settings(['caption_words' => false]), 1080, 1920);
         $this->assertStringNotContainsString(',Cap,', $quiet);
+    }
+
+    public function test_library_lists_shorts_as_their_own_type(): void
+    {
+        $shorts = MediaProject::factory()->create(['status' => 'completed', 'settings' => $this->settings(), 'metadata' => ['duration' => 60, 'width' => 1920, 'height' => 1080, 'audio' => true, 'poster' => true,
+            'shorts' => [['title' => 'Clip', 'path' => 'media/x/short-1.mp4', 'poster' => 'media/x/short-1.jpg', 'duration' => 20, 'bytes' => 10, 'width' => 1080, 'height' => 1920]]]]);
+        MediaProject::factory()->create(['user_id' => $shorts->user_id, 'status' => 'completed', 'settings' => MediaSettings::normalize(['mode' => 'subs', 'workflow' => 'subtitles'])]);
+        $this->actingAs($shorts->user)->get('/projects?mode=shorts')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->has('projects.data', 1)->where('projects.data.0.id', $shorts->id)
+            ->where('projects.data.0.shorts.0.poster', '/media/projects/'.$shorts->id.'/shorts/0/poster'));
+        $this->get('/projects?mode=subs')->assertInertia(fn (AssertableInertia $page) => $page->has('projects.data', 1)->where('projects.data.0.settings.workflow', 'subtitles'));
     }
 
     public function test_original_subtitles_can_be_blurred_before_framing(): void
