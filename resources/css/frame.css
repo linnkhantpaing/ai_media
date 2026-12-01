@@ -321,3 +321,10 @@ html[lang="my"] .studio-nav-link { line-height: 2; }
 .spf-head .spf-usage{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.spf-head .spf-usage small{white-space:nowrap}
 .studio-plan-footer .spf-head .spf-usage small{display:inline}
 .studio-sidebar-install{flex-shrink:0;padding:10px 12px 0;border-top:1px solid var(--border)}.studio-sidebar-install+.studio-sidebar-footer{border-top:0}.studio-sidebar-install .ia-entry{margin-bottom:0}.sidebar-is-collapsed .studio-sidebar .studio-sidebar-install{padding:8px 6px 0}
+
+/* Brand: no divider line; the version sits centred right under the logo */
+.studio-brand-row { height: auto; min-height: 56px; padding-top: 10px; padding-bottom: 4px; border-bottom: 0; }
+.studio-brand { flex-direction: column; align-items: center; gap: 3px; margin-inline: auto; }
+.studio-brand-version { font-size: 8.5px; font-weight: 700; line-height: 1; letter-spacing: .32em; text-transform: uppercase; color: var(--text-muted); opacity: .75; padding-left: .32em; }
+.sidebar-is-collapsed .studio-sidebar .studio-brand-version { display: none; }
+@media (max-width: 1023px) { .studio-drawer .studio-brand { margin-inline: 0 auto; align-items: center; } }

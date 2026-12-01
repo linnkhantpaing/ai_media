@@ -1,5 +1,6 @@
 import {usePage} from '@inertiajs/react';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
+import {ActionTooltip} from '@/components/action-tooltip';
 import {MediaDialog} from '@/components/media-workflow';
 import {StudioIcon,type IconName} from '@/components/studio-icon';
 import {useInstallText,type InstallWord} from '@/lib/install-app-i18n';
@@ -110,6 +111,13 @@ export function InstallAppEntry(){
  const {t}=useInstallText();const {app}=usePage<SharedData>().props;const [open,setOpen]=useState(false);const asApp=useRunsAsApp();
  if(asApp)return null;
  return <><button type="button" className="ia-entry" title={t('entry')} onClick={()=>setOpen(true)}><span className="ia-entry-icon"><img src={app?.favicon||'/favicon.svg'} alt=""/></span><span className="ia-entry-text"><strong>{t('entry')}</strong><small>{t('entryHint')}</small></span><StudioIcon name="download"/></button><InstallAppDialog open={open} onClose={()=>setOpen(false)}/></>;
+}
+
+/** Header icon (right of the language switch) that opens the guide; hidden when already running as an app. */
+export function InstallAppButton(){
+ const {t}=useInstallText();const [open,setOpen]=useState(false);const asApp=useRunsAsApp();
+ if(asApp)return null;
+ return <><ActionTooltip label={t('entry')}><button type="button" className="icon-button ia-header-trigger" aria-label={t('entry')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}><StudioIcon name="download"/></button></ActionTooltip><InstallAppDialog open={open} onClose={()=>setOpen(false)}/></>;
 }
 
 /** Login-page link. */
