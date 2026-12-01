@@ -8,7 +8,7 @@ import { LocaleSwitcher } from '@/components/locale-switcher';
 import {PlatformNotice,PlatformSupport} from '@/components/platform-notice';
 import { BrandLogo } from '@/components/brand-logo';
 import { StudioIcon } from '@/components/studio-icon';
-import { InstallAppEntry } from '@/components/install-app-guide';
+import { InstallAppButton } from '@/components/install-app-guide';
 import { StudioBreadcrumb } from '@/components/studio-breadcrumb';
 import {CustomerQueue} from '@/components/customer-queue';
 import {CustomerSupport} from '@/components/customer-support';
@@ -88,7 +88,6 @@ function Sidebar({ frame, mobile = false, adminArea = false, adminPage = 'dashbo
                 })}
             </div>
         </nav>}
-        {!adminArea && auth.user && <div className="studio-sidebar-install"><InstallAppEntry /></div>}
         {!adminArea && planBadge ? <div className="studio-sidebar-footer"><PlanFooter badge={planBadge} href={frameLinks.myPlan ?? links.workspace} onNavigate={onNavigate} /></div> : <div className="studio-sidebar-footer">
             <div className="studio-footer-row" title={footerTitle}>
                 <span className="studio-footer-icon"><StudioIcon name="shield" /></span>
@@ -201,7 +200,7 @@ export default function AppLayout({ children, frame, breadcrumbLabel, area = 'us
                 <button type="button" className="icon-button studio-mobile-menu" aria-label={t('openNavigation')} aria-haspopup="dialog" aria-expanded={drawer} onClick={toggleNavigation}><StudioIcon name="menu" /></button>
                 {adminArea && <button type="button" className="studio-search-trigger" aria-label={t('searchPages')} aria-haspopup="dialog" onClick={() => setSearch(true)}><StudioIcon name="search" /><span>{t('searchPages')}</span><kbd>Ctrl K</kbd></button>}
                 <div className="studio-header-controls">
-                    {adminArea?<><LocaleSwitcher/><ThemeToggle compact/></>:<div className="user-header-communications"><LocaleSwitcher iconOnly/><CustomerQueue/><CustomerSupport/></div>}
+                    {adminArea?<><LocaleSwitcher/><ThemeToggle compact/></>:<div className="user-header-communications"><LocaleSwitcher iconOnly/><InstallAppButton/><CustomerQueue/><CustomerSupport/></div>}
                     {adminArea ? <AdminNotificationBell/> : <CustomerNotificationBell/>}
                     {adminArea ? (onPrimaryAction ? <button type="button" className="studio-header-action" onClick={onPrimaryAction}><StudioIcon name="plus" /><span>{primaryActionLabel ?? adminText('users')}</span></button> : <Link href={adminLinks?.users ?? links.workspace} className="studio-header-action"><StudioIcon name="users" /><span>{adminText('users')}</span></Link>) : null}
                     <details className="studio-header-menu profile-menu">
