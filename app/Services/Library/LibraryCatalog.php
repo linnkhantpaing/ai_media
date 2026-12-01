@@ -59,7 +59,53 @@ class LibraryCatalog
             return $this->channelUploads($channels, (string) ($filters['page'] ?? ''), $filters);
         }
 
-        return $this->search($this->query($filters, $tabConfig), $filters);
+        $result = $this->search($this->query($filters, $tabConfig), $filters);
+        $q = trim((string) ($filters['q'] ?? ''));
+        if ($q === '') {
+            return $result;
+        }
+        // YouTube answers any text with loosely related videos ("ssssssss" brings "SSS" anime).
+        // Keep only videos that really mention what was typed, and stop paging when a page has none.
+        $items = array_values(array_filter($result['items'], fn (array $item) => $this->matches($q, $item)));
+
+        return [...$result, 'items' => $items, 'next' => $items === [] ? null : $result['next']];
+    }
+
+    /**
+     * True when the video's title, channel or description mentions the search: one word must match,
+     * or at least half of several words. A word matches when it appears as typed, or (for Latin
+     * words of 4+ letters) as a word one typo away per 5 letters, so "avengrs" still finds "Avengers".
+     */
+    public function matches(string $query, array $item): bool
+    {
+        $normalize = fn (string $text) => trim(preg_replace('/[^\p{L}\p{M}\p{N}]+/u', ' ', mb_strtolower($text)));
+        $tokens = array_values(array_unique(array_filter(explode(' ', $normalize($query)), fn ($token) => mb_strlen($token) >= 2)));
+        if ($tokens === []) {
+            return true;
+        }
+        $haystack = ' '.$normalize(($item['title'] ?? '').' '.($item['channel'] ?? '').' '.($item['description'] ?? '')).' ';
+        $words = null;
+        $hits = 0;
+        foreach ($tokens as $token) {
+            if (str_contains($haystack, $token)) {
+                $hits++;
+
+                continue;
+            }
+            if (strlen($token) >= 4 && preg_match('/^[a-z0-9]+$/', $token)) {
+                $words ??= array_unique(array_filter(explode(' ', $haystack), fn ($word) => preg_match('/^[a-z0-9]{3,}$/', $word)));
+                $allowed = max(1, intdiv(strlen($token), 5));
+                foreach ($words as $word) {
+                    if (abs(strlen($word) - strlen($token)) <= $allowed && levenshtein($word, $token) <= $allowed) {
+                        $hits++;
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $hits >= (count($tokens) === 1 ? 1 : (int) ceil(count($tokens) / 2));
     }
 
     private function query(array $filters, ?array $tab): string

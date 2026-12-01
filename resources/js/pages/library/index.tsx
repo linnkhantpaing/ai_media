@@ -7,6 +7,7 @@ import { MediaDialog, SelectField } from '@/components/media-workflow';
 import { mediaApi, MediaApiError } from '@/lib/media-api';
 import { useLibraryMediaText } from '@/lib/media-library-i18n';
 import { useToast } from '@/lib/toast';
+import emptyArt from '../../../images/library-empty.svg';
 import '../../../css/media-library.css';
 
 type Source = 'youtube' | 'archive';
@@ -295,10 +296,14 @@ export default function MediaLibraryPage(props: Props) {
                             <span className="ml-pick-text"><strong>{item.title}</strong><small>{item.channel}{item.duration ? ' · ' + clock(item.duration) : ''}</small></span>
                         </button>)}</div>
                     </section>}
-                    <div className="ml-section-head ml-grid-head"><h2>{heading}</h2>{!loading && shown.length > 0 && <span>{t('showing', { count: shown.length })}</span>}</div>
+                    {filters.q ? <div className="ml-query" role="status">
+                        <span className="ml-query-chip"><StudioIcon name="search" /><b title={filters.q}>{filters.q}</b>
+                            <button type="button" aria-label={t('clearSearch')} title={t('clearSearch')} onClick={() => { setDraft(''); patch({ q: '' }); }}><StudioIcon name="close" /></button></span>
+                        {!loading && <small>{shown.length > 0 ? t('showing', { count: shown.length }) : t('noMatch')}</small>}
+                    </div> : <div className="ml-section-head ml-grid-head"><h2>{heading}</h2>{!loading && shown.length > 0 && <span>{t('showing', { count: shown.length })}</span>}</div>}
                     {loading ? <div className="ml-grid">{Array.from({ length: 8 }, (_, i) => <div className="ml-card is-skeleton" key={i}><div className="ml-thumb" /><div className="ml-body"><i /><i /><i /></div></div>)}</div>
                         : shown.length === 0 ? (tab === 'saved' ? <State icon="bookmark" title={t('nothingHere')} text={t('savedEmpty')} action={<button type="button" className="media-button primary ml-btn" onClick={() => switchTab(home)}><StudioIcon name="search" />{t('browseLibrary')}</button>} />
-                            : <State icon="search" title={filters.q ? t('noResults', { q: filters.q }) : t('nothingHere')} text={t('noResultsHint')} action={filterCount > 0 ? <button type="button" className="media-button primary ml-btn" onClick={clearFilters}><StudioIcon name="filter-clear" />{t('clearFilters')}</button> : tab === 'trending' && filters.country !== 'world' ? <button type="button" className="media-button primary ml-btn" onClick={() => patch({ country: 'world' })}><StudioIcon name="globe" />{t('tryWorld')}</button> : null} />)
+                            : <div className="ml-empty-art"><img src={emptyArt} alt={filters.q ? t('noResults', { q: filters.q }) : t('nothingHere')} width={400} height={300} /></div>)
                             : <div className="ml-grid">{shown.map(card)}</div>}
                     {more && <div className="ml-loading-more" role="status"><span className="ml-spinner" aria-hidden="true" />{t('loading')}<span className="ml-dots" aria-hidden="true"><i /><i /><i /></span></div>}
                     <div ref={sentinel} className="ml-sentinel" />
@@ -306,7 +311,6 @@ export default function MediaLibraryPage(props: Props) {
                     {!loading && !feed?.next && shown.length > 0 && <p className="ml-end">{t('endOfList')}</p>}
                 </>}
 
-        {!more && <footer className="ml-foot"><StudioIcon name="info" />{t('footer')}</footer>}
 
         {drawer && <Drawer key={drawer.source + drawer.id} target={drawer} plan={plan} endpoints={endpoints} t={t} nf={nf} lang={lang}
             related={[...(feed?.hot ?? []), ...items].filter((i) => !(i.source === drawer.source && i.id === drawer.id)).slice(0, 6)}

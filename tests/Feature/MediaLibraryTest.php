@@ -107,6 +107,26 @@ class MediaLibraryTest extends TestCase
         $this->assertGreaterThan(1, count(Http::recorded()));
     }
 
+    public function test_a_search_keeps_only_videos_that_mention_what_was_typed(): void
+    {
+        $this->setKey();
+        $match = $this->youtubeVideo('aaaaaaaaaaa', 900);
+        $match['snippet']['title'] = 'Avengers Endgame full movie';
+        Http::fake([
+            'www.googleapis.com/youtube/v3/search*' => Http::response(['items' => [['id' => ['videoId' => 'aaaaaaaaaaa']], ['id' => ['videoId' => 'bbbbbbbbbbb']]], 'nextPageToken' => 'NEXT']),
+            'www.googleapis.com/youtube/v3/videos*' => Http::response(['items' => [$match, $this->youtubeVideo('bbbbbbbbbbb', 500)]]),
+        ]);
+        $user = $this->customer();
+        $feed = $this->actingAs($user)->getJson('/library/feed?tab=movies&q='.urlencode('avengrs endgame'))->assertOk()->json();
+        $this->assertSame(['aaaaaaaaaaa'], array_column($feed['items'], 'id'));
+        $this->assertSame('NEXT', $feed['next']);
+
+        // Gibberish matches nothing, and paging stops instead of spending more quota.
+        $feed = $this->actingAs($user)->getJson('/library/feed?tab=movies&q=ssssssssssss')->assertOk()->json();
+        $this->assertSame([], $feed['items']);
+        $this->assertNull($feed['next']);
+    }
+
     public function test_saving_tracks_a_to_do_status_and_note_per_customer(): void
     {
         $user = $this->customer();

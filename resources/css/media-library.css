@@ -434,3 +434,22 @@ body.ml-lock{overflow:hidden}
 .ml-select .media-select-trigger strong,.ml-source .media-select-trigger strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ml-hover button{white-space:nowrap}
 .ml-hover button.is-preview{width:27px;padding:0;justify-content:center}
+
+/* ── Round 5: search result chip, empty illustration, phone header ─────────── */
+.ml-query{display:flex;align-items:center;gap:10px;min-width:0;margin:2px 0 10px}
+.ml-query-chip{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:min(520px,100%);height:30px;padding:0 4px 0 11px;border-radius:999px;background:var(--ml-face-on);box-shadow:var(--ml-raise-on);color:var(--primary)}
+.ml-query-chip>svg{width:13px;height:13px}
+.ml-query-chip b{min-width:0;overflow:hidden;font-size:11.5px;font-weight:800;color:var(--text);white-space:nowrap;text-overflow:ellipsis}
+.ml-query-chip button{display:grid;place-items:center;flex-shrink:0;width:22px;height:22px;padding:0;border:0;border-radius:999px;color:var(--text-secondary);background:color-mix(in srgb,var(--text) 9%,transparent);cursor:pointer;transition:background .15s,color .15s}
+.ml-query-chip button:hover{color:var(--text);background:color-mix(in srgb,var(--text) 16%,transparent)}
+.ml-query-chip button svg{width:11px;height:11px}
+.ml-query small{flex-shrink:0;color:var(--text-muted);font-size:10.5px}
+.ml-empty-art{display:grid;place-items:center;padding:10px 0 20px;animation:ml-rise .3s ease-out}
+.ml-empty-art img{width:min(320px,80%);height:auto}
+@media (max-width:720px){
+    .ml-head{flex-wrap:wrap;row-gap:8px}
+    .ml-head-actions{width:100%;flex-wrap:nowrap;justify-content:flex-end}
+    .ml-queue span{display:inline}
+    .ml-saved-btn span{display:inline!important}
+    .ml-empty-art img{width:min(260px,85%)}
+}

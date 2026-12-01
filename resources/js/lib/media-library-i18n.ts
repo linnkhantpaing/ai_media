@@ -56,6 +56,7 @@ const words = {
     cancel: ['Cancel', 'မလုပ်တော့ပါ', 'ยกเลิก'], continue: ['Continue to Studio', 'Studio သို့ ဆက်သွားရန်', 'ไปที่ Studio'], importing: ['Importing… you can keep browsing', 'Import လုပ်နေသည်… ဆက်ကြည့်နိုင်သည်', 'กำลังนำเข้า… เรียกดูต่อได้'],
     pro: ['PRO', 'PRO', 'PRO'],
     previous: ['Previous', 'ယခင်', 'ก่อนหน้า'], next: ['Next', 'နောက်သို့', 'ถัดไป'],
+    clearSearch: ['Clear search', 'ရှာထားတာ ဖျက်ရန်', 'ล้างการค้นหา'], noMatch: ['No match', 'မတွေ့ပါ', 'ไม่พบ'],
     loading: ['Loading', 'ဖွင့်နေသည်', 'กำลังโหลด'], browseLibrary: ['Browse the library', 'စာကြည့်တိုက်ကို ကြည့်ရန်', 'เลือกดูคลัง'],
     todoWaiting: ['{n} waiting to start', 'စရန် {n} ခု ကျန်နေသည်', 'รอเริ่ม {n} รายการ'],
     todoWaitingHint: ['Videos you saved to make. Click to see them and send one to Studio.', 'လုပ်ရန် သိမ်းထားသော ဗီဒီယိုများ။ နှိပ်ပြီး ကြည့်ကာ Studio သို့ ပို့ပါ။', 'วิดีโอที่บันทึกไว้เพื่อทำ คลิกเพื่อดูและส่งไปยัง Studio'],
