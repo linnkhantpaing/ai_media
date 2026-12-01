@@ -406,25 +406,18 @@ class MediaRenderer
     private function filters(array $settings, array $metadata, bool $watermark = false): string
     {
         [$w, $h] = $this->dimensions($settings, $metadata);
-        $filter = '';
+        // Hiding the source's own burned-in subtitles cuts off the bottom strip before framing, so they
+        // never appear (no blur band). With the original aspect the trimmed picture fills the frame.
+        $hide = $settings['cover_mode'] === 'manual';
+        $filter = $hide ? '[0:v]crop=iw:trunc(ih*'.ShortsRenderer::SUBTITLE_FREE_SHARE.'/2)*2:0:0[src];' : '[0:v]null[src];';
         if ($settings['aspect'] !== 'original' && in_array($settings['fill'], ['auto', 'blur'], true)) {
-            $filter = '[0:v]split=2[bg][fg];[bg]scale='.$w.':'.$h.':force_original_aspect_ratio=increase,crop='.$w.':'.$h.','.$this->blurFilter(20).'[back];[fg]scale='.$w.':'.$h.':force_original_aspect_ratio=decrease[front];[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1[base]';
-        } elseif ($settings['aspect'] !== 'original' && $settings['fill'] === 'crop') {
-            $filter = '[0:v]scale='.$w.':'.$h.':force_original_aspect_ratio=increase,crop='.$w.':'.$h.',setsar=1[base]';
+            $filter .= '[src]split=2[bg][fg];[bg]scale='.$w.':'.$h.':force_original_aspect_ratio=increase,crop='.$w.':'.$h.','.$this->blurFilter(20).'[back];[fg]scale='.$w.':'.$h.':force_original_aspect_ratio=decrease[front];[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1[base]';
+        } elseif (($settings['aspect'] !== 'original' && $settings['fill'] === 'crop') || ($hide && $settings['aspect'] === 'original')) {
+            $filter .= '[src]scale='.$w.':'.$h.':force_original_aspect_ratio=increase,crop='.$w.':'.$h.',setsar=1[base]';
         } else {
-            $filter = '[0:v]scale='.$w.':'.$h.':force_original_aspect_ratio=decrease,pad='.$w.':'.$h.':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[base]';
+            $filter .= '[src]scale='.$w.':'.$h.':force_original_aspect_ratio=decrease,pad='.$w.':'.$h.':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[base]';
         }
-        if ($settings['cover_mode'] === 'manual') {
-            $top = min($h - 2, (int) floor($settings['cover_top'] * $h / 2) * 2);
-            $height = min($h - $top, max(2, (int) floor($settings['cover_height'] * $h / 2) * 2));
-            if ($settings['cover_style'] === 'dark_box') {
-                $filter .= ';[base]drawbox=x=0:y='.$top.':w=iw:h='.$height.':color=black@0.9:t=fill[covered]';
-            } else {
-                $filter .= ';[base]split=2[main][band];[band]crop=iw:'.$height.':0:'.$top.','.$this->blurFilter(8).'[blur];[main][blur]overlay=0:'.$top.'[covered]';
-            }
-        } else {
-            $filter .= ';[base]null[covered]';
-        }
+        $filter .= ';[base]null[covered]';
 
         $final = $watermark ? '[marked]' : '[v]';
         $filter .= $settings['burn_subtitles'] ? ';[covered]ass=recap.ass:fontsdir=fonts'.$final : ';[covered]null'.$final;

@@ -346,7 +346,7 @@ class RecapStudioTest extends TestCase
         }
     }
 
-    public function test_manual_subtitle_cover_renders_with_narrow_and_two_pixel_blur_bands(): void
+    public function test_hiding_original_subtitles_cuts_the_bottom_strip_and_keeps_the_output_size(): void
     {
         $runtime = app(MediaRuntime::class);
         if (! $runtime->available()) {
@@ -357,14 +357,14 @@ class RecapStudioTest extends TestCase
         Storage::disk('local')->makeDirectory(dirname($project->source_path));
         $runtime->execute('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=15', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '2', Storage::disk('local')->path($project->source_path)]);
         $run = $project->activeRun;
-        foreach ([['smart_blur', .09], ['smart_blur', .006], ['blur_strip', .09], ['blur_strip', .006]] as $index => [$style, $height]) {
-            $run->update(['settings' => [...$project->settings, 'workflow' => 'subtitles', 'mode' => 'subs', 'cover_mode' => 'manual', 'cover_style' => $style, 'cover_top' => .78812307463905, 'cover_height' => $height, 'burn_subtitles' => true], 'lines' => [[...$project->lines[0], 'start' => 0, 'end' => 1]]]);
+        foreach ([['original', 640, 360], ['9:16', 360, 640]] as $index => [$aspect, $width, $height]) {
+            $run->update(['settings' => [...$project->settings, 'workflow' => 'subtitles', 'mode' => 'subs', 'cover_mode' => 'manual', 'aspect' => $aspect, 'burn_subtitles' => true], 'lines' => [[...$project->lines[0], 'start' => 0, 'end' => 1]]]);
             $directory = Storage::disk('local')->path('blur-case-'.$index);
             mkdir($directory, 0755, true);
             $result = app(MediaRenderer::class)->render($run, $directory, fn () => null, fn () => false);
             $this->assertSame('mp4', $result['metadata']['format']);
-            $this->assertSame(640, $result['metadata']['width']);
-            $this->assertSame(360, $result['metadata']['height']);
+            $this->assertSame($width, $result['metadata']['width']);
+            $this->assertSame($height, $result['metadata']['height']);
             $this->assertGreaterThan(0, $result['metadata']['duration']);
             $this->assertGreaterThan(100, filesize($directory.'/recap.mp4'));
         }

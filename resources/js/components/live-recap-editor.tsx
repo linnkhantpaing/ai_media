@@ -10,6 +10,9 @@ import {liveCaption, previewDimensions} from '@/lib/recap-preview';
 import type {MediaLine, MediaPreview, MediaProject, MediaSettings} from '@/types/media';
 import '../../css/live-recap-editor.css';
 
+/** Share of the source height kept when original subtitles are hidden (ShortsRenderer::SUBTITLE_FREE_SHARE). */
+const SUBTITLE_FREE = 0.76;
+
 type Props = {
     project: MediaProject; settings: MediaSettings; lines: MediaLine[]; selected: number; title: string;
     onSelect: (index: number) => void; onChange: <K extends keyof MediaSettings>(key: K, value: MediaSettings[K]) => void;
@@ -95,17 +98,15 @@ export function LiveRecapEditor({project, settings, lines, selected, title, onSe
             const w = target.width, h = target.height, sw = video.videoWidth, sh = video.videoHeight;
             if (!sw || !sh) return;
             ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
-            const contain = Math.min(w / sw, h / sh), cover = Math.max(w / sw, h / sh);
-            const image = (ratio: number) => ctx.drawImage(video, (w - sw * ratio) / 2, (h - sh * ratio) / 2, sw * ratio, sh * ratio);
+            // Hiding original subtitles cuts off the bottom strip of the source (as the export does).
+            const hide = mode === 'live' && settings.cover_mode === 'manual';
+            const ch = hide ? sh * SUBTITLE_FREE : sh;
+            const contain = Math.min(w / sw, h / ch), cover = Math.max(w / sw, h / ch);
+            const image = (ratio: number) => ctx.drawImage(video, 0, 0, sw, ch, (w - sw * ratio) / 2, (h - ch * ratio) / 2, sw * ratio, ch * ratio);
             if (mode === 'live' && settings.aspect !== 'original' && ['auto', 'blur'].includes(settings.fill)) {
                 ctx.save(); ctx.filter = 'blur(18px)'; image(cover * 1.12); ctx.restore();
             }
-            image(mode === 'live' && settings.fill === 'crop' && settings.aspect !== 'original' ? cover : contain);
-            if (mode === 'live' && settings.cover_mode === 'manual') {
-                const y = Math.floor(settings.cover_top * h), band = Math.max(2, Math.ceil(coverHeight * h));
-                if (settings.cover_style === 'dark_box') {ctx.fillStyle = 'rgba(0,0,0,.9)'; ctx.fillRect(0, y, w, band);}
-                else {ctx.save(); ctx.beginPath(); ctx.rect(0, y, w, band); ctx.clip(); ctx.filter = 'blur(8px)'; ctx.drawImage(target, 0, 0); ctx.restore();}
-            }
+            image(mode === 'live' && ((settings.fill === 'crop' && settings.aspect !== 'original') || (hide && settings.aspect === 'original')) ? cover : contain);
         };
         draw.current();
     }, [settings, mode, rendered, outWidth, outHeight, width, coverHeight]);
@@ -169,7 +170,6 @@ export function LiveRecapEditor({project, settings, lines, selected, title, onSe
                     <div ref={viewport} className="live-output-frame" aria-busy={!mediaReady&&!failed} style={{aspectRatio: outWidth + '/' + outHeight, width: 'min(100%, calc(var(--live-stage-height) * ' + outWidth / outHeight + '))'}}>
                         <video ref={player} key={src} src={src} playsInline preload="metadata" muted={muted||(!rendered&&mode!=='original'&&(included.length>0&&included.every(line=>line.audio_muted)||!!included.find(line=>time>=line.start&&time<line.end)?.audio_muted))} className={rendered ? 'live-rendered-video' : 'live-source-video'} onLoadedMetadata={onLoaded} onLoadedData={() => {setMediaReady(true);draw.current();}} onSeeked={() => {draw.current(); setTime(player.current?.currentTime ?? 0);}} onTimeUpdate={updateTime} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onError={() => setFailed(true)}/>
                         {!rendered && <canvas ref={canvas} width={Math.min(1600, outWidth)} height={Math.round(outHeight * Math.min(1600, outWidth) / outWidth)} aria-label={t('Live Preview')}/>}
-                        {!rendered && mode === 'live' && settings.cover_mode === 'manual' && <div className={'live-cover-guide' + (dragging === 'cover' ? ' dragging' : '')} style={{top: settings.cover_top * 100 + '%', height: coverHeight * 100 + '%'}} onPointerDown={event => beginDrag(event, 'cover')} onPointerMove={drag} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)} title={t('Drag to reposition')}><span>{t('Cover')}</span></div>}
                         {!rendered && mode === 'live' && settings.burn_subtitles && caption && <div className="live-caption" style={captionStyle} onPointerDown={event => beginDrag(event, 'caption')} onPointerMove={drag} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)} title={t('Drag to reposition')}><span style={{background: settings.subtitle_background ? 'rgba(0,0,0,' + (settings.subtitle_opacity ?? .5) + ')' : undefined, padding: settings.subtitle_background ? Math.max(1, (settings.subtitle_outline ?? 2) * scale) : 0}}>{caption}</span></div>}
                         {!rendered && safe && <div className="live-safe-area"><span>{t('Safe areas')}</span></div>}
                         {!mediaReady&&!failed&&<div className="live-media-loading" role="status"><StudioIcon name="loader" className="is-spinning"/><span>{t('Loading video…')}</span></div>}{failed && <p className="live-media-error" role="alert">{t('Preview could not load.')} <button type="button" onClick={() => {setFailed(false);setMediaReady(false); player.current?.load();}}>{t('Retry')}</button></p>}
