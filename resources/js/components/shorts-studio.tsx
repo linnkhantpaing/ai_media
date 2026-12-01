@@ -54,7 +54,6 @@ function DemoStage({ style, settings, compact = false }: { style: CaptionStyle; 
         keyWord={sample[2]} title={t('sampleTitle')} showTitle={!compact && settings.caption_title !== false} showWords={compact || settings.caption_words !== false}
         position={compact ? 'middle' : settings.caption_position ?? 'middle'} size={compact ? 1 : settings.caption_size ?? 1} upper={settings.caption_case !== 'normal'} className={compact ? 'is-chip' : ''}>
         <div className="sc-demo-bg" />
-        {!compact && settings.shorts_cover && <i className="sc-cover" style={{ top: (settings.cover_top ?? 0.78) * 100 + '%', height: (settings.cover_height ?? 0.16) * 100 + '%' }} />}
     </CaptionStage>;
 }
 
@@ -82,7 +81,6 @@ export function ShortsOptions({ settings, change, disabled, languages }: { setti
                 <div className="sh-field"><span>{t('position')}</span>{chips('caption_position', [['upper', t('pos_upper')], ['middle', t('pos_middle')], ['lower', t('pos_lower')]])}</div>
                 <label className="sh-field sh-range"><span>{t('size')}<b>{Math.round((settings.caption_size ?? 1) * 100)}%</b></span><input type="range" min={0.7} max={1.4} step={0.05} disabled={disabled} value={settings.caption_size ?? 1} onChange={(event) => change('caption_size', Number(event.target.value))} /></label>
                 <div className="sh-toggles">{toggle('caption_title', t('titleOn'), t('titleOnHint'))}{toggle('caption_words', t('wordsOn'), t('wordsOnHint'))}<label className={'sh-toggle' + (settings.caption_case !== 'normal' ? ' is-on' : '')}><input type="checkbox" role="switch" disabled={disabled} checked={settings.caption_case !== 'normal'} onChange={(event) => change('caption_case', event.target.checked ? 'upper' : 'normal')} /><span><strong>{t('upper')}</strong><small>ABC</small></span></label>{toggle('shorts_cover', t('cover'), t('coverHint'), !!settings.shorts_cover)}</div>
-                {settings.shorts_cover && <label className="sh-field sh-range"><span>{t('coverArea')}<b>{Math.round((settings.cover_top ?? 0.78) * 100)}%</b></span><input type="range" min={0.5} max={0.92} step={0.01} disabled={disabled} value={settings.cover_top ?? 0.78} onChange={(event) => change('cover_top', Math.min(Number(event.target.value), 1 - (settings.cover_height ?? 0.16)))} /></label>}
             </div>
         </div>
         {row('monitor', t('framing'), chips('shorts_framing', [['smart', t('frame_smart'), t('frame_smartHint')], ['center', t('frame_center'), t('frame_centerHint')], ['blur', t('frame_blur'), t('frame_blurHint')]]), 'is-stack')}
@@ -128,22 +126,20 @@ function ClipPreview({ project, clip, settings }: { project: MediaProject; clip:
             showTitle={settings.caption_title !== false} showWords={settings.caption_words !== false} position={settings.caption_position ?? 'middle'} size={settings.caption_size ?? 1}
             upper={settings.caption_case !== 'normal'} progress={(time - clip.start) / Math.max(0.1, clip.end - clip.start)}>
             {framing === 'blur' && project.metadata?.poster && <img className="sc-blur-bg" src={project.links.poster} alt="" />}
-            <video ref={video} className={'sc-video is-' + framing} src={project.links.source + '#t=' + clip.start.toFixed(2)} poster={project.metadata?.poster ? project.links.poster : undefined} preload="metadata" playsInline style={{ objectPosition: focus * 100 + '% 50%' }} onClick={() => void toggle()} />
-            {settings.shorts_cover && <i className="sc-cover" style={coverBand(settings, project, framing)} />}
+            <video ref={video} className={'sc-video is-' + framing} src={project.links.source + '#t=' + clip.start.toFixed(2)} poster={project.metadata?.poster ? project.links.poster : undefined} preload="metadata" playsInline style={{ objectPosition: focus * 100 + '% ' + (settings.shorts_cover ? '0%' : '50%'), ...(settings.shorts_cover ? hiddenSubtitles(project, framing) : {}) }} onClick={() => void toggle()} />
         </CaptionStage>
         <button type="button" className={'sh-play' + (playing ? ' is-playing' : '')} aria-label={t(playing ? 'pause' : 'play')} onClick={() => void toggle()}><StudioIcon name={playing ? 'pause' : 'play'} /></button>
     </div>;
 }
 
-/** Where the blurred band over the source's own subtitles lands on the 9:16 canvas. */
-function coverBand(settings: MediaSettings, project: MediaProject, framing: string): CSSProperties {
-    const top = settings.cover_top ?? 0.78;
-    const height = settings.cover_height ?? 0.16;
-    if (framing !== 'blur') return { top: top * 100 + '%', height: height * 100 + '%' };
+/** Mirrors the export when original subtitles are hidden: only the top SUBTITLE_FREE share of the source is shown. */
+const SUBTITLE_FREE = 0.76;
+function hiddenSubtitles(project: MediaProject, framing: string): CSSProperties {
+    if (framing !== 'blur') return { height: (100 / SUBTITLE_FREE) + '%', bottom: 'auto' };
     const w = project.metadata?.width || 16;
     const h = project.metadata?.height || 9;
     const share = Math.min(1, (9 * h) / (16 * w));
-    return { top: ((1 - share) / 2 + share * top) * 100 + '%', height: share * height * 100 + '%' };
+    return { top: ((1 - share * SUBTITLE_FREE) / 2) * 100 + '%', height: share * 100 + '%', bottom: 'auto', objectFit: 'cover', clipPath: 'inset(0 0 ' + (1 - SUBTITLE_FREE) * 100 + '% 0)' };
 }
 
 const scoreTier = (score?: number | null) => (score == null ? 'none' : score >= 80 ? 'hot' : score >= 60 ? 'warm' : 'cool');

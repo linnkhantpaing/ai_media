@@ -42,7 +42,7 @@ class ShortsRenderer
                 array_push($args, '-i', resource_path('brand/zatlan-logo.png'));
             }
             array_push($args, '-filter_complex', $this->graph($settings['shorts_framing'], (float) ($clip['focus_x'] ?? 0.5), $width, $height, $length, $name.'.ass', $watermark,
-                $settings['shorts_cover'] ? ['top' => $settings['cover_top'], 'height' => $settings['cover_height']] : null),
+                (bool) $settings['shorts_cover']),
                 '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30',
                 '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', '-map_metadata', '-1', '-threads', '2', $directory.'/'.$name.'.mp4');
             $offset = $done;
@@ -72,16 +72,18 @@ class ShortsRenderer
     }
 
     /** Framing → vertical canvas, captions burned in, short fades, optional watermark. */
-    public function graph(string $framing, float $focus, int $width, int $height, float $length, string $ass, bool $watermark, ?array $cover = null): string
+    /** Share of the source height kept when original subtitles are hidden: the strip below it is cut off. */
+    public const SUBTITLE_FREE_SHARE = 0.76;
+
+    public function graph(string $framing, float $focus, int $width, int $height, float $length, string $ass, bool $watermark, bool $hideSubtitles = false): string
     {
         $focus = max(0, min(1, $focus));
-        // Optional blur over the source's own burned-in subtitles, applied before framing.
+        // Hiding the source's own burned-in subtitles cuts off the bottom strip before framing,
+        // so they never appear (no blur band).
         $prefix = '';
         $input = '[0:v]';
-        if ($cover !== null) {
-            $top = round(max(0, min(0.95, (float) $cover['top'])), 4);
-            $band = round(max(0.03, min(1 - $top, (float) $cover['height'])), 4);
-            $prefix = '[0:v]split=2[src][strip];[strip]crop=iw:ih*'.$band.':0:ih*'.$top.','.$this->blur(18).'[soft];[src][soft]overlay=0:H*'.$top.'[clean];';
+        if ($hideSubtitles) {
+            $prefix = '[0:v]crop=iw:trunc(ih*'.self::SUBTITLE_FREE_SHARE.'/2)*2:0:0[clean];';
             $input = '[clean]';
         }
         $video = $framing === 'blur'
@@ -96,11 +98,6 @@ class ShortsRenderer
         }
 
         return $graph.';[0:a]aresample=48000,afade=t=in:st=0:d=0.15,afade=t=out:st='.$fadeOut.':d=0.25[a]';
-    }
-
-    private function blur(int $radius): string
-    {
-        return "boxblur=luma_radius='min({$radius},max(0,floor(min(w,h)/2)-1))':luma_power=2:chroma_radius='min({$radius},max(0,floor(min(cw,ch)/2)-1))':chroma_power=2";
     }
 
     /** Display fonts for every caption style, plus Padauk for Burmese. */

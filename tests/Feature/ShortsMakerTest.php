@@ -187,13 +187,14 @@ class ShortsMakerTest extends TestCase
         $this->get('/projects?mode=subs')->assertInertia(fn (AssertableInertia $page) => $page->has('projects.data', 1)->where('projects.data.0.settings.workflow', 'subtitles'));
     }
 
-    public function test_original_subtitles_can_be_blurred_before_framing(): void
+    public function test_original_subtitles_are_cut_off_before_framing(): void
     {
         $renderer = app(ShortsRenderer::class);
         $plain = $renderer->graph('smart', 0.4, 1080, 1920, 8, 'a.ass', false);
-        $covered = $renderer->graph('smart', 0.4, 1080, 1920, 8, 'a.ass', false, ['top' => 0.78, 'height' => 0.16]);
+        $covered = $renderer->graph('smart', 0.4, 1080, 1920, 8, 'a.ass', false, true);
         $this->assertStringNotContainsString('[clean]', $plain);
-        $this->assertStringContainsString('crop=iw:ih*0.16:0:ih*0.78', $covered);
+        $this->assertStringContainsString('[0:v]crop=iw:trunc(ih*0.76/2)*2:0:0[clean]', $covered);
+        $this->assertStringNotContainsString('boxblur', $covered);
         $this->assertStringContainsString('[clean]scale=1080:1920', $covered);
         $this->assertFalse(MediaSettings::normalize([])['shorts_cover']);
     }

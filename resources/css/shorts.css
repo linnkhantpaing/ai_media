@@ -215,8 +215,6 @@
 .sc-stage.is-chip.is-typewriter,.sc-stage.is-chip.is-minimal{--sc-chip:11.5cqw}
 .sc-stage.is-chip .sc-word{-webkit-text-stroke-width:.55em;-webkit-text-stroke-width:clamp(1px,1.2cqw,3px)}
 .sc-stage.is-chip .sc-demo-bg{filter:saturate(1.2) brightness(.9)}
-/* Blur band over the source's own subtitles (preview of the export) */
-.sc-cover{position:absolute;z-index:2;left:0;right:0;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);background:#0000001f;border-top:1px dashed #ffffff40;border-bottom:1px dashed #ffffff40}
 /* Status line instead of a full-width box */
 .sh-status{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0;font-size:11px;color:var(--text-secondary)}
 .sh-status-icon{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#0B2A20;background:var(--mint,#5EF2C2)}
@@ -276,3 +274,11 @@
 .sh-hook{padding:7px 9px;font-size:10px;line-height:1.6}
 @container (max-width:250px){.sh-times{grid-template-columns:1fr}}
 @media(max-width:480px){.sh-clip{grid-template-columns:96px minmax(0,1fr);gap:9px;padding:8px}.sh-preview{max-width:none;margin:0}.sh-preview .sh-play{transform:scale(.8)}}
+/* Caption list: slim dark scrollbar, no arrow buttons */
+.sh-beats{scrollbar-width:auto;scrollbar-color:auto;padding-right:6px}
+@supports not selector(::-webkit-scrollbar){.sh-beats{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text) 16%,transparent) transparent}}
+.sh-beats::-webkit-scrollbar{width:5px}
+.sh-beats::-webkit-scrollbar-track{background:transparent}
+.sh-beats::-webkit-scrollbar-thumb{border-radius:9px;background:color-mix(in srgb,var(--text) 14%,transparent)}
+.sh-beats::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--primary) 55%,transparent)}
+.sh-beats::-webkit-scrollbar-button{display:none;height:0}
