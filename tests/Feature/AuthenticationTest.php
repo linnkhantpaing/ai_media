@@ -5,7 +5,8 @@ namespace Tests\Feature;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use App\Services\GeneralSettings;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\QueuedResetPassword;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -204,7 +205,7 @@ class AuthenticationTest extends TestCase
         $this->post('/forgot-password', ['email' => $owner->email])
             ->assertSessionHas('status', 'reset_link_sent');
 
-        Notification::assertSentTo($owner, ResetPassword::class);
+        Notification::assertSentTo($owner, QueuedResetPassword::class, fn (QueuedResetPassword $notification): bool => $notification instanceof ShouldQueue && $notification->queue === 'media-inspect');
         $this->post('/forgot-password', ['email' => 'unknown@example.com'])
             ->assertSessionHas('status', 'reset_link_sent')->assertSessionHasNoErrors();
 
@@ -219,7 +220,7 @@ class AuthenticationTest extends TestCase
 
         $this->withHeader('Host', 'untrusted.example')->post('/forgot-password', ['email' => $owner->email]);
 
-        Notification::assertSentTo($owner, ResetPassword::class, function (ResetPassword $notification) use ($owner): bool {
+        Notification::assertSentTo($owner, QueuedResetPassword::class, function (QueuedResetPassword $notification) use ($owner): bool {
             $url = $notification->toMail($owner)->actionUrl;
             $this->assertStringStartsWith('https://media.example.com/reset-password/', $url);
             $this->assertStringNotContainsString('untrusted.example', $url);

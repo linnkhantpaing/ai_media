@@ -140,6 +140,44 @@ class MediaAnalysisPerformanceTest extends TestCase
         $this->assertNull($run->finished_at);
     }
 
+    public function test_google_limits_make_a_run_wait_without_spending_its_failure_attempts(): void
+    {
+        [, $run] = $this->planner(500);
+        $usage = app(UsageLedger::class)->reserve($run);
+        $pipeline = Mockery::mock(MediaPipeline::class);
+        $pipeline->shouldReceive('check');
+        $pipeline->shouldReceive('analyze')->times(6)->andThrowExceptions([...array_fill(0, 5, new MediaFailure('provider_rate_limit', true, 40)), new MediaFailure('provider_daily_limit', true, 7200)]);
+        $queue = Mockery::mock(Job::class);
+        $queue->shouldReceive('release')->times(5)->with(40);
+        $queue->shouldReceive('release')->once()->with(7200);
+        foreach (range(1, 6) as $wait) {
+            $job = new ProcessMediaRun($run->id);
+            $job->setJob($queue);
+            $job->handle($pipeline);
+        }
+        $run->refresh();
+        $this->assertSame(['retry_waiting', 'provider_daily_limit'], [$run->status, $run->error_code]);
+        $this->assertSame(0, $run->artifacts['processing_attempts_analysis']);
+        $this->assertSame(6, $run->artifacts['provider_waits']);
+        $this->assertNotNull($run->artifacts['retry_at']);
+        $this->assertSame('reserved', $usage->fresh()->status);
+        $this->assertNull($run->finished_at);
+        $this->assertSame('provider_daily_limit', $run->project->fresh()->error_code);
+
+        // Other temporary errors still stop after three tries.
+        $pipeline = Mockery::mock(MediaPipeline::class);
+        $pipeline->shouldReceive('check');
+        $pipeline->shouldReceive('analyze')->times(3)->andThrow(new MediaFailure('provider_unavailable', true));
+        $queue = Mockery::mock(Job::class);
+        $queue->shouldReceive('release')->twice();
+        foreach (range(1, 3) as $try) {
+            $job = new ProcessMediaRun($run->id);
+            $job->setJob($queue);
+            $job->handle($pipeline);
+        }
+        $this->assertSame(['failed', 'provider_unavailable'], [$run->fresh()->status, $run->fresh()->error_code]);
+    }
+
     public function test_translation_resume_does_not_skip_missing_lines_in_a_partially_completed_batch(): void
     {
         [$planner, $run, $directory] = $this->planner(60, false);

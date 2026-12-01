@@ -47,4 +47,10 @@ class User extends Authenticatable
             'dashboard_checklist_hidden_at' => 'datetime',
         ];
     }
+
+    /** Password reset mail goes out from the queue (retried on failure) instead of during the request. */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new \App\Notifications\QueuedResetPassword($token));
+    }
 }

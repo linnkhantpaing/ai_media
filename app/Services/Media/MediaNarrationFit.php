@@ -22,12 +22,13 @@ class MediaNarrationFit
     public static function signature(MediaProject $project, array $lines, array $settings): string
     {
         $settings = MediaSettings::normalize($settings);
-        $voice = array_intersect_key($settings, array_flip(['voice', 'voice_style', 'voice_delivery', 'speech_rate', 'voice_pitch', 'narration_lang', 'subtitle_lang', 'target_seconds', 'max_video_speed', 'name_dictionary']));
+        $voice = array_intersect_key($settings, array_flip(['voice', 'voice_engine', 'voice_style', 'voice_delivery', 'speech_rate', 'voice_pitch', 'narration_lang', 'subtitle_lang', 'target_seconds', 'max_video_speed', 'name_dictionary']));
         $scenes = array_map(fn (array $line): array => [
             'id' => $line['scene_id'] ?? $line['index'], 'text' => $line['text'],
             'start' => (float) $line['start'], 'end' => (float) $line['end'],
             'planned' => (float) ($line['planned_duration'] ?? $line['end'] - $line['start']),
             'included' => (bool) ($line['included'] ?? true), 'muted' => (bool) ($line['audio_muted'] ?? false),
+            'take' => (int) ($line['voice_take'] ?? 0),
         ], $lines);
 
         return hash('sha256', json_encode(['script-speed-v1', $project->source_path, $project->fingerprint, app(ProviderSettings::class)->resolved()['speech_model'], $voice, $scenes], JSON_THROW_ON_ERROR));

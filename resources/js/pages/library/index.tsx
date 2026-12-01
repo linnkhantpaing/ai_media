@@ -560,8 +560,8 @@ function SendDialog({ item, plan, endpoints, t, onClose }: { item: Item; plan: P
         <div className="ml-send-video">{item.thumbnail && <img src={item.thumbnail} alt="" />}<div><strong>{item.title}</strong><small>{item.channel}{item.duration ? ' · ' + clock(item.duration) : ''}</small></div></div>
         <p className="ml-send-label">{t('chooseWhat')}</p>
         <div className="ml-wf-grid">{offered.map((wf) => { const b = status(wf); const r = plan.workflows[wf]; return <button type="button" key={wf} className={'ml-wf' + (choice === wf ? ' is-on' : '') + (b ? ' is-blocked' : '')} disabled={!!b} onClick={() => setChoice(wf)} aria-pressed={choice === wf}>
-            <span className="ml-wf-icon"><StudioIcon name={WF_ICON[wf]} /></span><strong>{t('wf_' + wf)}</strong>
-            <small>{b === null ? t('fitsShort') : b === 'not_included' ? <><StudioIcon name="lock" />{t('pro')}</> : b === 'too_long' ? t('tooLong', { max: minutes(r.max ?? 0) }) : b === 'no_minutes' ? t('needsMin', { need: minutes(item.duration), left: minutes(r.available ?? 0) }) : t('noPlan')}</small>
+            <span className="ml-wf-icon"><StudioIcon name={WF_ICON[wf]} /></span><span className="ml-wf-text"><strong>{t('wf_' + wf)}</strong>
+            <small>{b === null ? t('fitsShort') : b === 'not_included' ? <><StudioIcon name="lock" />{t('pro')}</> : b === 'too_long' ? t('tooLong', { max: minutes(r.max ?? 0) }) : b === 'no_minutes' ? t('needsMin', { need: minutes(item.duration), left: minutes(r.available ?? 0) }) : t('noPlan')}</small></span>{choice === wf && <span className="ml-wf-check"><StudioIcon name="check" /></span>}
         </button>; })}</div>
         {choice && <p className="ml-send-usage"><StudioIcon name="clock" />{rule && rule.available !== null && !plan.testing ? t('usage', { length: clock(item.duration), need: minutes(item.duration), workflow: t('wf_' + choice), left: minutes(rule.available) }) : t('usageUnlimited', { length: clock(item.duration) })}</p>}
         {!choice && (() => {

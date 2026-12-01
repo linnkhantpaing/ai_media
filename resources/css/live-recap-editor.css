@@ -94,3 +94,7 @@
 @media(max-width:420px){
  .recap-studio.recap-live-mode .recap-top-actions .media-button{padding:6px 7px;font-size:8.5px}
 }
+/* Scene actions: Retake voice next to Render Preview */
+.live-scene-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.recap-studio .live-scene-controls .live-retake{min-height:28px;height:auto;padding:5px 10px;font-size:9px;line-height:1.5;border-radius:999px;gap:5px;width:fit-content;white-space:nowrap}
+.recap-studio .live-scene-controls .live-retake b{padding:0 5px;border-radius:9px;font-size:8.5px;line-height:15px;color:var(--text-inverse);background:var(--primary)}

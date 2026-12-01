@@ -301,7 +301,7 @@ class RecapPlanner
             }
         }
         foreach ($failures as $failure) {
-            if ($failure instanceof MediaFailure && in_array($failure->reason, ['cancelled', 'provider_rate_limit'], true)) {
+            if ($failure instanceof MediaFailure && in_array($failure->reason, ['cancelled', 'provider_rate_limit', 'provider_daily_limit'], true)) {
                 throw $failure;
             }
         }

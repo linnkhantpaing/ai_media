@@ -193,7 +193,7 @@ class MediaToolsController extends Controller
         $parameters = ['mediaProject' => $preview->media_project_id, 'preview' => $preview->id];
 
         $result = $preview->result;
-        if ($preview->status === 'queued' && $preview->error_code === 'provider_rate_limit' && ! isset($result['retryAt'])) {
+        if ($preview->status === 'queued' && in_array($preview->error_code, ['provider_rate_limit', 'provider_daily_limit'], true) && ! isset($result['retryAt'])) {
             $available = DB::table('jobs')->where('queue', 'media')->where('payload', 'like', '%'.$preview->id.'%')->value('available_at');
             if ($available) {
                 $result = [...($result ?? []), 'retryAt' => CarbonImmutable::createFromTimestamp((int) $available)->toIso8601String()];

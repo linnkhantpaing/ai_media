@@ -187,6 +187,45 @@ class UsageLedgerTest extends TestCase
         $this->assertTrue($this->ledger->claim($two));
     }
 
+    public function test_a_customer_with_a_running_video_lets_another_customers_waiting_video_go_first(): void
+    {
+        [$busy] = $this->customer(['concurrency' => 3, 'queue_limit' => 5]);
+        [$other] = $this->customer(['concurrency' => 1, 'queue_limit' => 5]);
+        $first = $this->makeRun($busy);
+        $second = $this->makeRun($busy);
+        $theirs = $this->makeRun($other);
+        foreach ([$first, $second, $theirs] as $run) {
+            $this->ledger->reserve($run);
+        }
+        $this->assertTrue($this->ledger->claim($first));
+        $theirs->update(['status' => 'queued']);
+        // The other customer waits with nothing running: the busy customer's second video steps back.
+        $this->assertFalse($this->ledger->claim($second));
+        $this->assertTrue($this->ledger->claim($theirs));
+        // Once everyone has a video running, the busy customer may use their extra concurrency.
+        $this->assertTrue($this->ledger->claim($second));
+    }
+
+    public function test_a_waiting_run_knows_its_place_in_line_and_a_rough_start_time(): void
+    {
+        [$u] = $this->customer(['concurrency' => 1, 'queue_limit' => 5]);
+        $runs = collect(range(0, 2))->map(function (int $i) use ($u) {
+            $run = $this->makeRun($u);
+            $run->forceFill(['status' => 'queued', 'updated_at' => now()->subMinutes(10 - $i)])->saveQuietly();
+
+            return $run->fresh();
+        });
+        $estimate = app(\App\Services\Media\QueueEstimate::class);
+        $this->assertSame(['position' => 3, 'minutes' => 3 * \App\Services\Media\QueueEstimate::DEFAULT_MINUTES], $estimate->for($runs[2]));
+        $this->assertSame(1, $estimate->for($runs[0])['position']);
+        \App\Models\MediaWorker::create(['id' => (string) \Illuminate\Support\Str::uuid(), 'name' => 'W1', 'queues' => ['media'], 'capacity' => 1, 'heartbeat_at' => now(), 'automatic' => false, 'process_id' => 1]);
+        \App\Models\MediaWorker::create(['id' => (string) \Illuminate\Support\Str::uuid(), 'name' => 'W2', 'queues' => ['media'], 'capacity' => 1, 'heartbeat_at' => now(), 'automatic' => false, 'process_id' => 2]);
+        // Two workers share the line, so the third run starts about twice as soon.
+        $this->assertSame((int) ceil(3 / 2 * \App\Services\Media\QueueEstimate::DEFAULT_MINUTES), $estimate->for($runs[2])['minutes']);
+        $runs[2]->update(['status' => 'rendering']);
+        $this->assertNull($estimate->for($runs[2]->fresh()));
+    }
+
     public function test_original_period_is_kept_after_change_but_renewal_uses_fresh_allowance(): void
     {
         [$u,$a] = $this->customer();

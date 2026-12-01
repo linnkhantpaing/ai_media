@@ -12,14 +12,25 @@ use Symfony\Component\Process\Process;
 
 class WorkMediaQueue extends Command
 {
-    protected $signature = 'media:work {--name=Media Worker 01 : Friendly worker name} {--once : Process at most one job and exit} {--auto : Stop automatically after the saved idle period}';
+    public const DEFAULT_NAME = 'Media Worker 01';
+
+    protected $signature = 'media:work {--name=Media Worker 01 : Friendly worker name} {--once : Process at most one job and exit} {--auto : Stop automatically after the saved idle period} {--queues= : Comma-separated queues for this worker only (overrides MEDIA_WORKER_QUEUES), e.g. media-inspect for a light worker}';
 
     protected $description = 'Run the media queue with an independent, durable worker heartbeat';
+
+    /** Queues this worker takes: --queues, else the server's MEDIA_WORKER_QUEUES; unknown names are ignored. */
+    private function queues(): array
+    {
+        $option = trim((string) ($this->hasOption('queues') ? $this->option('queues') : ''));
+        $chosen = $option === '' ? [] : array_values(array_intersect(config('operations.queues'), array_map('trim', explode(',', $option))));
+
+        return $chosen === [] ? config('operations.worker_queues') : $chosen;
+    }
 
     protected function makeWorkerProcess(MediaWorker $worker): Process
     {
         $arguments = [PHP_BINARY, base_path('artisan'), 'queue:work',
-            '--queue='.implode(',', config('operations.queues')), '--timeout=1800', '--tries=3', '--sleep=1',
+            '--queue='.implode(',', $this->queues()), '--timeout=1800', '--tries=3', '--sleep=1',
             '--max-jobs=1', '--max-time=30', '--memory=512'];
         if ($this->option('once')) {
             $arguments[] = '--once';
@@ -37,7 +48,10 @@ class WorkMediaQueue extends Command
             return self::FAILURE;
         }
         $automatic = (bool) $this->option('auto');
-        $lock = fopen(config('operations.worker_lock'), 'c');
+        // One lock per worker name, so a server can run several named workers (Supervisor numprocs)
+        // while the same name never runs twice. The automatic and default-named worker share one lock.
+        $lockPath = $automatic || $name === self::DEFAULT_NAME ? config('operations.worker_lock') : dirname(config('operations.worker_lock')).'/media-worker-'.substr(sha1(mb_strtolower($name)), 0, 16).'.lock';
+        $lock = fopen($lockPath, 'c');
         if (! $lock) {
             $this->error('Unable to acquire the media worker lock.');
 
@@ -53,12 +67,12 @@ class WorkMediaQueue extends Command
         } while (true);
         if (! $locked) {
             fclose($lock);
-            $this->info('A media worker is already active for this application.');
+            $this->info($automatic ? 'A media worker is already active for this application.' : 'A media worker named "'.$name.'" is already running on this server.');
 
             return self::SUCCESS;
         }
         $worker = MediaWorker::create(['id' => (string) Str::uuid(), 'name' => $name,
-            'queues' => config('operations.queues'), 'capacity' => 1, 'heartbeat_at' => now(), 'automatic' => $automatic, 'process_id' => getmypid()]);
+            'queues' => $this->queues(), 'capacity' => 1, 'heartbeat_at' => now(), 'automatic' => $automatic, 'process_id' => getmypid()]);
         Cache::forget('media-auto-worker-starting');
         Cache::forget('media-auto-worker-error');
         $lastWorkAt = now()->timestamp;

@@ -196,7 +196,7 @@ class OperationsMonitor
         if ($error === null) {
             return null;
         }
-        $safe = ['no_speech', 'no_audio', 'invalid_media', 'invalid_script', 'too_large', 'too_long', 'provider_rate_limit', 'provider_unavailable', 'provider_response_invalid', 'provider_timeout', 'processing_failed', 'media_timeout', 'media_tools_missing', 'ai_key_missing', 'provider_authentication', 'provider_model_unavailable', 'provider_configuration_missing', 'source_not_ready', 'storage_limit', 'storage_unavailable', 'storage_not_configured', 'storage_verification_failed', 'source_missing', 'media_timeout', 'inspection_failed', 'youtube_timeout', 'youtube_unavailable', 'youtube_private', 'youtube_live', 'youtube_restricted', 'youtube_invalid_url', 'render_verification_failed', 'subtitle_font_missing', 'background_unavailable'];
+        $safe = ['no_speech', 'no_audio', 'invalid_media', 'invalid_script', 'too_large', 'too_long', 'provider_rate_limit', 'provider_daily_limit', 'provider_unavailable', 'provider_response_invalid', 'provider_timeout', 'processing_failed', 'media_timeout', 'media_tools_missing', 'ai_key_missing', 'provider_authentication', 'provider_model_unavailable', 'provider_configuration_missing', 'source_not_ready', 'storage_limit', 'storage_unavailable', 'storage_not_configured', 'storage_verification_failed', 'source_missing', 'media_timeout', 'inspection_failed', 'youtube_timeout', 'youtube_unavailable', 'youtube_private', 'youtube_live', 'youtube_restricted', 'youtube_invalid_url', 'render_verification_failed', 'subtitle_font_missing', 'background_unavailable'];
 
         return in_array($error, $safe, true) ? $error : 'processing_failed';
     }

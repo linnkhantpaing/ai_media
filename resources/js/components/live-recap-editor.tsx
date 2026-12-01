@@ -15,10 +15,10 @@ type Props = {
     onSelect: (index: number) => void; onChange: <K extends keyof MediaSettings>(key: K, value: MediaSettings[K]) => void;
     disabled: boolean; dirty: boolean; preview: MediaPreview | null; onPreview: () => void; canPreview: boolean; canMoveCaption?: boolean; canMoveCover?: boolean;
     onUndo: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean; onReset: () => void;
-    children: ReactNode; watchRequest?: number;
+    children: ReactNode; watchRequest?: number; onRetake?: () => void; retakeCount?: number;
 };
 
-export function LiveRecapEditor({project, settings, lines, selected, title, onSelect, onChange, disabled, dirty, preview, onPreview, canPreview, canMoveCaption = true, canMoveCover = true, onUndo, onRedo, canUndo, canRedo, onReset, children, watchRequest = 0}: Props) {
+export function LiveRecapEditor({project, settings, lines, selected, title, onSelect, onChange, disabled, dirty, preview, onPreview, canPreview, canMoveCaption = true, canMoveCover = true, onUndo, onRedo, canUndo, canRedo, onReset, children, watchRequest = 0, onRetake, retakeCount = 0}: Props) {
     const t = useRecapText();
     const {locale} = useMediaText();
     const player = useRef<HTMLVideoElement>(null), canvas = useRef<HTMLCanvasElement>(null), viewport = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -179,7 +179,7 @@ export function LiveRecapEditor({project, settings, lines, selected, title, onSe
                 <p className="live-preview-hint"><StudioIcon name={rendered ? 'check' : 'info'}/>{t(rendered ? 'Rendered output · saved settings at render time' : 'Live visuals · source audio. Render Preview checks AI voice and final timing.')}{rendered && dirty && <b>{t('Unsaved changes')}</b>}</p>
             </div>
             <section className="live-scene-controls" aria-label={t('Preview scene')}>
-                <header><span><StudioIcon name="file"/>{t('Preview scene')}</span><button type="button" className="media-button live-render-preview" disabled={disabled || !canPreview || !scene} onClick={onPreview}><StudioIcon name="play"/>{t('Render Preview')}</button></header>
+                <header><span><StudioIcon name="file"/>{t('Preview scene')}</span><div className="live-scene-actions">{onRetake && <ActionTooltip label={t('New take of this scene’s voice only. Other scenes stay as they are.')}><button type="button" className="media-button live-retake" disabled={disabled || !scene} onClick={onRetake}><StudioIcon name="refresh"/>{t('Retake voice')}{retakeCount > 0 && <b>#{retakeCount + 1}</b>}</button></ActionTooltip>}<button type="button" className="media-button live-render-preview" disabled={disabled || !canPreview || !scene} onClick={onPreview}><StudioIcon name="play"/>{t('Render Preview')}</button></div></header>
                 <div className="live-scene-strip"><SelectField label={t('Preview scene')} value={String(scene?.originalIndex ?? '')} options={included.map(item => ({value: String(item.originalIndex), label: t('Scene') + ' ' + (item.originalIndex + 1) + ' · ' + formatTime(item.planned_duration??item.end-item.start), detail:t('Source Video')+': '+formatTime(item.start)+' – '+formatTime(item.end)}))} onChange={value => {onSelect(Number(value)); setMode('live');}} disabled={!included.length}/></div>
             </section>
             <section className="live-project-info" aria-label={t('Project details')}><header><span><StudioIcon name="file"/><strong>{t('Project details')}</strong></span><small>{included.length} {t('Scenes')} · {settings.aspect} · {settings.output.toUpperCase()}</small></header><dl><div><dt>{t('Project Title')}</dt><dd title={title}>{title}</dd></div><div><dt>{t('Source Video')}</dt><dd>{formatTime(project.metadata?.duration ?? 0)} · {formatBytes(project.bytes)}</dd></div><div><dt>{t('Output resolution')}</dt><dd>{outWidth} × {outHeight}</dd></div><div><dt>{t('Narration Voice')}</dt><dd>{settings.mode === 'subs' ? '—' : voiceLabel(settings.voice,locale)}</dd></div></dl></section>

@@ -25,7 +25,7 @@ final class MediaSettings
         'workflow' => 'translate', 'narration_lang' => 'my', 'subtitle_lang' => 'same',
         'target_seconds' => 600, 'narration_style' => 'standard', 'story_order' => 'chronological',
         'spoilers' => 'include', 'custom_style' => '', 'character_focus' => '', 'instructions' => '',
-        'name_dictionary' => [], 'voice_delivery' => 'natural', 'voice_pitch' => 0,
+        'name_dictionary' => [], 'voice_delivery' => 'natural', 'voice_pitch' => 0, 'voice_polish' => 'broadcast', 'voice_engine' => 1,
         'subtitle_font' => 'Padauk', 'subtitle_size' => 0, 'subtitle_bold' => false,
         'subtitle_outline' => 2, 'subtitle_shadow' => 1, 'subtitle_background' => false,
         'subtitle_position' => 'bottom', 'subtitle_opacity' => 0.5, 'quality' => 'source', 'fit_script_to_speed' => false,
@@ -52,6 +52,11 @@ final class MediaSettings
             $settings = self::normalize(array_replace($settings, app(StudioPreferences::class)->overrides($user)));
             $settings['name_dictionary'] = $user->recap_name_dictionary ?? [];
         }
+        // New projects use Voice Lock and the Recap Classic style; saved projects keep what they had.
+        $settings['voice_engine'] = \App\Services\Media\VoiceDirection::ENGINE;
+        if (($settings['voice_delivery'] ?? 'natural') === 'natural') {
+            $settings['voice_delivery'] = 'recap';
+        }
 
         return $settings;
     }
@@ -69,6 +74,7 @@ final class MediaSettings
             $result['keep_background'] = false;
         }
         $result['target_seconds'] = (int) $result['target_seconds'];
+        $result['voice_engine'] = (int) $result['voice_engine'];
         $result['shorts_count'] = max(1, min(5, (int) $result['shorts_count']));
         $result['caption_color'] = strtoupper((string) $result['caption_color']);
         foreach (['custom_style', 'character_focus', 'instructions'] as $key) {

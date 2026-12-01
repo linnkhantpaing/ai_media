@@ -161,6 +161,40 @@ class MediaWorkerLifecycleTest extends TestCase
         }
     }
 
+    public function test_named_workers_run_side_by_side_but_one_name_runs_once(): void
+    {
+        $shared = fopen(config('operations.worker_lock'), 'c');
+        $this->assertTrue(flock($shared, LOCK_EX | LOCK_NB));
+        $named = dirname(config('operations.worker_lock')).'/media-worker-'.substr(sha1('worker 02'), 0, 16).'.lock';
+        try {
+            // The default worker holds the shared lock; "Worker 02" still starts on the same server.
+            $command = $this->command(function (): Process {
+                throw new RuntimeException('Worker 02 launched.');
+            });
+            try {
+                $command->run(new ArrayInput(['--name' => 'Worker 02'], $command->getDefinition()), new BufferedOutput);
+                $this->fail('A named worker was blocked by the shared lock.');
+            } catch (RuntimeException $launched) {
+                $this->assertSame('Worker 02 launched.', $launched->getMessage());
+            }
+            // A second "Worker 02" on the same server does not start.
+            $lock = fopen($named, 'c');
+            $this->assertTrue(flock($lock, LOCK_EX | LOCK_NB));
+            $command = $this->command(function (): Process {
+                throw new RuntimeException('Duplicate worker launched.');
+            });
+            $this->assertSame(0, $command->run(new ArrayInput(['--name' => 'Worker 02'], $command->getDefinition()), new BufferedOutput));
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        } finally {
+            flock($shared, LOCK_UN);
+            fclose($shared);
+            if (is_file($named)) {
+                @unlink($named);
+            }
+        }
+    }
+
     public function test_delayed_work_keeps_the_automatic_supervisor_alive_until_the_queue_is_empty(): void
     {
         $this->freezeTime();
