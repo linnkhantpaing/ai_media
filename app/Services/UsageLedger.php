@@ -293,10 +293,25 @@ class UsageLedger
             if ($busy >= ($definition['concurrency'] ?? 1)) {
                 return false;
             }
+            // Fair share: a customer who already has a video running lets another customer's
+            // waiting video go first; their extra concurrency is used only when nobody else waits.
+            if ($busy > 0 && $this->othersWaiting($user->id)) {
+                return false;
+            }
             $run->update(['status' => $run->phase === 'generate' ? 'rendering' : 'analyzing']);
 
             return true;
         }, 5);
+    }
+
+    /** Another customer has a queued video and nothing of theirs running yet. */
+    private function othersWaiting(int $userId): bool
+    {
+        $owner = fn (array $statuses) => MediaRun::query()->join('media_projects', 'media_projects.id', '=', 'media_runs.media_project_id')
+            ->whereIn('media_runs.status', $statuses)->where('media_projects.user_id', '!=', $userId)->distinct()->pluck('media_projects.user_id')->all();
+        $waiting = $owner(['queued']);
+
+        return $waiting !== [] && array_diff($waiting, $owner(['analyzing', 'translating', 'rendering', 'cancel_requested'])) !== [];
     }
 
     public function settle(MediaRun $run): void

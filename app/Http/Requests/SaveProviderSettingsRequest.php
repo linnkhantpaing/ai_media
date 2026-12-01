@@ -31,6 +31,8 @@ class SaveProviderSettingsRequest extends FormRequest
             'timeout' => ['required', 'integer', 'between:30,300'],
             'auto_processing' => ['sometimes', 'boolean'],
             'worker_idle_seconds' => ['sometimes', 'integer', 'between:15,300'],
+            'text_rpm' => ['sometimes', 'integer', 'between:0,10000'],
+            'speech_rpm' => ['sometimes', 'integer', 'between:0,10000'],
             'capability' => ['sometimes', Rule::in(['text', 'speech'])],
         ];
     }

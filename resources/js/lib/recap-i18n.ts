@@ -179,3 +179,4 @@ Object.assign(words,{
  'Google AI is busy right now. Your progress is saved and continues automatically in':['Google AI အလုပ်များနေပါသည်။ လုပ်ပြီးသမျှ သိမ်းထားပြီး အလိုအလျောက် ဆက်လုပ်ပါမည် —','Google AI ไม่ว่างในขณะนี้ ความคืบหน้าถูกบันทึกไว้และจะทำต่ออัตโนมัติใน'],
  'Google AI daily limit reached. Your progress is saved and continues automatically after the daily reset, at about':['Google AI ၏ တစ်ရက်စာ ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ လုပ်ပြီးသမျှ သိမ်းထားပြီး ကန့်သတ်ချက် ပြန်စချိန်တွင် အလိုအလျောက် ဆက်လုပ်ပါမည် — ခန့်မှန်း','ถึงขีดจำกัดรายวันของ Google AI แล้ว ความคืบหน้าถูกบันทึกไว้และจะทำต่ออัตโนมัติหลังรีเซ็ต ประมาณ'],
 });
+Object.assign(words,{'Waiting in line':['တန်းစီ စောင့်နေသည်','กำลังรอคิว'],'starts in about':['ခန့်မှန်း စမည့်အချိန်','จะเริ่มในอีกประมาณ'],'min':['မိနစ်','นาที']});

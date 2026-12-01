@@ -463,7 +463,8 @@ class MediaProjectController extends Controller
             'import' => $project->source_type === 'youtube' ? ['stage' => $project->import_stage, 'downloadedBytes' => $project->imported_bytes, 'cancelRequested' => $project->import_cancel_requested] : null,
             'shorts' => ShortsController::present($project),
             'hasOutput' => (bool) $project->output_path, 'hasAudio' => (bool) $project->audio_path, 'previewBusy' => $preview && in_array($preview->status, ['queued', 'running'], true), 'latestPreview' => $preview ? app(MediaToolsController::class)->data($preview) : null, 'hasSubtitles' => (bool) $project->subtitle_path,
-            'run' => $run ? ['id' => $run->id, 'status' => $run->status, 'phase' => $run->phase, 'stage' => $run->stage, 'progress' => $run->progress, 'stageProgress' => $run->artifacts['stage_progress'] ?? 0, 'stages' => $run->stages ?? [], 'errorCode' => $run->error_code, 'cancelRequested' => $run->cancel_requested, 'retryAt' => $run->status === 'retry_waiting' ? ($run->artifacts['retry_at'] ?? null) : null] : null,
+            'run' => $run ? ['id' => $run->id, 'status' => $run->status, 'phase' => $run->phase, 'stage' => $run->stage, 'progress' => $run->progress, 'stageProgress' => $run->artifacts['stage_progress'] ?? 0, 'stages' => $run->stages ?? [], 'errorCode' => $run->error_code, 'cancelRequested' => $run->cancel_requested, 'retryAt' => $run->status === 'retry_waiting' ? ($run->artifacts['retry_at'] ?? null) : null,
+                'queue' => app(\App\Services\Media\QueueEstimate::class)->for($run)] : null,
             'links' => [
                 'status' => $link('status'), 'upload' => $link('upload'), 'complete' => $link('complete'),
                 'update' => $link('update'), 'destroy' => $link('destroy'),

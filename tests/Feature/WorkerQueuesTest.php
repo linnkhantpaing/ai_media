@@ -34,5 +34,13 @@ class WorkerQueuesTest extends TestCase
         $process = $method->invoke($command, new MediaWorker(['id' => 'worker-test']));
         $this->assertContains('--queue=media', array_map(fn (string $part): string => trim($part, "'\""), explode(' ', $process->getCommandLine())));
         $this->assertStringNotContainsString('media-inspect', $process->getCommandLine());
+
+        // A light worker (uploads and mail) takes only media-inspect, whatever the server setting.
+        $command = new WorkMediaQueue;
+        $command->setLaravel($this->app);
+        $command->setInput(new \Symfony\Component\Console\Input\ArrayInput(['--queues' => 'media-inspect, nonsense'], $command->getDefinition()));
+        $line = $method->invoke($command, new MediaWorker(['id' => 'worker-light']))->getCommandLine();
+        $this->assertStringContainsString('--queue=media-inspect', str_replace(["'", '"'], '', $line));
+        $this->assertStringNotContainsString('nonsense', $line);
     }
 }

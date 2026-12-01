@@ -177,6 +177,9 @@ class GeminiClient
             if (! $this->settings->ready($configuration)) {
                 throw new MediaFailure('ai_key_missing');
             }
+            // Requests to each model are spaced to the per-minute rate set in admin, across all workers.
+            $speech = str_contains((string) $payload['model'], 'tts');
+            app(ProviderPacer::class)->wait((string) $payload['model'], (int) ($configuration[$speech ? 'speech_rpm' : 'text_rpm'] ?? 0));
             // A key that is cooling down (rate limited) is skipped; the next enabled key is tried.
             // Only when every key is limited does the job wait, for the shortest remaining cooldown.
             $limited = null;

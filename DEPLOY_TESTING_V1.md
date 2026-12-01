@@ -125,6 +125,19 @@ supervisorctl start zatlan-worker:*
 
 > `numprocs` = server ပေါ်တွင် တစ်ပြိုင်နက် ထုတ်မည့် ဗီဒီယို အရေအတွက် (CPU core ၂ ခုလျှင် ၁ ခု ခန့်)။ Worker တစ်ခုစီ နာမည်မတူရပါ။
 
+Web server တွင် upload စစ်ခြင်းနှင့် mail ပို့ခြင်း (ပေါ့ပါးသော အလုပ်) အတွက် worker တစ်ခု သီးသန့် ထပ်ထည့်ပါ — ဗီဒီယိုရှည် render နေလည်း mail / upload မစောင့်ရစေရန်:
+
+```ini
+[program:zatlan-light]
+command=php /var/www/ai_media/artisan media:work --name="Light Worker" --queues=media-inspect
+directory=/var/www/ai_media
+user=www-data
+autostart=true
+autorestart=true
+stdout_logfile=/var/www/ai_media/storage/logs/media-worker.log
+redirect_stderr=true
+```
+
 ### Server ထပ်တိုးခြင်း (code ပြင်ရန် မလို)
 
 1. Worker server အသစ်တွင် code version တူ တင်ပြီး `.env` ကို web server မှ ကူးပါ (APP_KEY, DB, R2 တူရမည်)။

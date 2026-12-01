@@ -28,7 +28,7 @@ class ProviderSettings
             'voice' => 'Kore', 'speech_rate' => 1.0, 'voice_volume' => 1.0,
             'timeout' => (int) config('media.provider_timeout'),
             'api_revision' => (string) config('media.gemini_revision'),
-            'auto_processing' => true, 'worker_idle_seconds' => 30,
+            'auto_processing' => true, 'worker_idle_seconds' => 30, 'text_rpm' => 0, 'speech_rpm' => 0,
         ];
     }
 
@@ -56,7 +56,7 @@ class ProviderSettings
 
     public function fingerprint(array $configuration): string
     {
-        return hash_hmac('sha256', json_encode(array_diff_key($configuration, array_flip(['auto_processing', 'worker_idle_seconds'])), JSON_THROW_ON_ERROR), (string) config('app.key'));
+        return hash_hmac('sha256', json_encode(array_diff_key($configuration, array_flip(['auto_processing', 'worker_idle_seconds', 'text_rpm', 'speech_rpm'])), JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
     private function read(int $id): array
@@ -66,7 +66,7 @@ class ProviderSettings
             throw new MediaFailure('provider_configuration_missing');
         }
 
-        return array_replace(['auto_processing' => true, 'worker_idle_seconds' => 30], json_decode(Crypt::decryptString($row->configuration), true, 512, JSON_THROW_ON_ERROR));
+        return array_replace(['auto_processing' => true, 'worker_idle_seconds' => 30, 'text_rpm' => 0, 'speech_rpm' => 0], json_decode(Crypt::decryptString($row->configuration), true, 512, JSON_THROW_ON_ERROR));
     }
 
     private function insert(array $configuration, ?int $userId = null): int
@@ -132,6 +132,9 @@ class ProviderSettings
             'timeout' => (int) $data['timeout'], 'api_revision' => $current['api_revision'],
             'auto_processing' => (bool) ($data['auto_processing'] ?? $current['auto_processing']),
             'worker_idle_seconds' => (int) ($data['worker_idle_seconds'] ?? $current['worker_idle_seconds']),
+            // Requests per minute to pace each model below Google's limit (0 = no pacing).
+            'text_rpm' => (int) ($data['text_rpm'] ?? $current['text_rpm'] ?? 0),
+            'speech_rpm' => (int) ($data['speech_rpm'] ?? $current['speech_rpm'] ?? 0),
         ];
         if ($result['enabled'] && ! $this->ready($result)) {
             throw ValidationException::withMessages(['credentials' => 'Enable at least one credential, or disable the provider.']);
@@ -277,6 +280,7 @@ class ProviderSettings
             'voice' => $configuration['voice'], 'speech_rate' => $configuration['speech_rate'], 'voice_volume' => $configuration['voice_volume'],
             'timeout' => $configuration['timeout'], 'apiRevision' => $configuration['api_revision'],
             'auto_processing' => $configuration['auto_processing'], 'worker_idle_seconds' => $configuration['worker_idle_seconds'],
+            'text_rpm' => (int) ($configuration['text_rpm'] ?? 0), 'speech_rpm' => (int) ($configuration['speech_rpm'] ?? 0),
             'models' => $this->catalog($configuration), 'voices' => config('media.voices'), 'checks' => $checks,
         ];
     }
