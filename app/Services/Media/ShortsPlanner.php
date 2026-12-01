@@ -41,10 +41,6 @@ class ShortsPlanner
         $min = min($min, $max);
         $count = max(1, min($settings['shorts_count'], (int) floor($duration / max(1, $min))));
         $language = $settings['caption_lang'] === 'original' ? 'the same language as the dialogue (do not translate)' : 'language code '.$settings['caption_lang'].' (translate naturally)';
-        // "Why it works" is read by the creator: write it in the caption language when captions are
-        // translated, otherwise in the language the creator uses the app in.
-        $readerCode = $settings['caption_lang'] !== 'original' ? $settings['caption_lang'] : ($run->project->user?->preferred_locale ?: 'en');
-        $reader = ['my' => 'Burmese (Myanmar)', 'en' => 'English', 'th' => 'Thai'][$readerCode] ?? 'language code '.$readerCode;
         if ($progress) {
             $progress('context');
         }
@@ -53,7 +49,7 @@ class ShortsPlanner
             ['type' => 'text', 'text' => 'You are a viral short-form video editor. From the timestamped dialogue of a '.round($duration).' second video, pick the '.$count.' most engaging, self-contained moments for vertical Shorts/Reels/TikTok. '
                 .'Each clip must be between '.$min.' and '.$max.' seconds long, must not overlap another clip, must start at the beginning of a sentence and end after a complete thought, and should open with a strong hook. '
                 .'Prefer surprising facts, emotional peaks, funny lines, strong opinions or clear payoffs. Order clips by score, best first. '
-                .'For each clip write: title = a short catchy on-screen hook (max 48 characters, no hashtags, no emoji) in '.$language.'; hook = one sentence on why it works, written in '.$reader.'; score 1-100. '
+                .'For each clip write: title = a short catchy on-screen hook (max 48 characters, no hashtags, no emoji) in '.$language.'; hook = one sentence on why it works, in English; hook_my = the same sentence in natural Burmese (Myanmar); hook_th = the same sentence in Thai; score 1-100. '
                 .'Then write beats = the captions for everything said inside the clip, in order: each beat is 1 to 4 words (max 24 characters), with absolute start/end SECONDS inside the clip, consecutive and not overlapping. '
                 .'Captions are in '.$language.'. Separate words with single spaces, even for Burmese or Thai (put a space between natural word units). '
                 .'highlight = the single most important word of the beat, copied exactly from its text (or empty). '
@@ -87,7 +83,7 @@ class ShortsPlanner
 
         return ['type' => 'object', 'required' => ['clips'], 'properties' => ['clips' => ['type' => 'array', 'items' => [
             'type' => 'object', 'required' => ['start', 'end', 'title', 'score', 'beats'],
-            'properties' => ['start' => $time, 'end' => $time, 'title' => ['type' => 'string'], 'hook' => ['type' => 'string'], 'score' => ['type' => 'number'],
+            'properties' => ['start' => $time, 'end' => $time, 'title' => ['type' => 'string'], 'hook' => ['type' => 'string'], 'hook_my' => ['type' => 'string'], 'hook_th' => ['type' => 'string'], 'score' => ['type' => 'number'],
                 'beats' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['start', 'end', 'text'],
                     'properties' => ['start' => $time, 'end' => $time, 'text' => ['type' => 'string'], 'highlight' => ['type' => 'string']]]]],
         ]]]];
@@ -120,7 +116,10 @@ class ShortsPlanner
             }
             $title = trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($clip['title'] ?? ''))));
             $kept[] = ['start' => round($start, 2), 'end' => round($end, 2), 'title' => mb_substr($title !== '' ? $title : 'Clip '.(count($kept) + 1), 0, 80),
-                'hook' => mb_substr(trim((string) ($clip['hook'] ?? '')), 0, 300), 'score' => (int) max(1, min(100, (float) ($clip['score'] ?? 50))),
+                'hook' => mb_substr(trim((string) ($clip['hook'] ?? '')), 0, 300),
+                // "Why it works" in every app language, so it follows the language switch.
+                'hooks' => array_filter(['en' => mb_substr(trim((string) ($clip['hook'] ?? '')), 0, 300), 'my' => mb_substr(trim((string) ($clip['hook_my'] ?? '')), 0, 300), 'th' => mb_substr(trim((string) ($clip['hook_th'] ?? '')), 0, 300)], fn (string $text) => $text !== ''),
+                'score' => (int) max(1, min(100, (float) ($clip['score'] ?? 50))),
                 'beats' => $this->beats($clip['beats'] ?? [], $start, $end, $events)];
             if (count($kept) >= $count) {
                 break;

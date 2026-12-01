@@ -16,7 +16,7 @@ export interface MediaSettings {
 }
 export type CaptionStyle='pop'|'karaoke'|'bounce'|'neon'|'marker'|'typewriter'|'comic'|'minimal';
 export interface ShortBeat { start:number; end:number; text:string; highlight?:string }
-export interface ShortClip extends MediaLine { title?:string; hook?:string; score?:number; focus_x?:number; beats?:ShortBeat[] }
+export interface ShortClip extends MediaLine { title?:string; hook?:string; hooks?:Partial<Record<'en'|'my'|'th',string>>; score?:number; focus_x?:number; beats?:ShortBeat[] }
 export interface ShortExport { index:number; title:string; start:number; end:number; duration:number; bytes:number; width:number; height:number; video:string; poster:string; download:string }
 export interface MediaLine { scene_id?: string; audio_muted?:boolean; subtitle_hidden?:boolean; index: number; start: number; end: number; source_text: string; text: string; subtitle_text?:string; planned_duration?:number; included?:boolean; locked?:boolean; note?:string }
 export interface MediaProject {

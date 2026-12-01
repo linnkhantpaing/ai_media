@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { usePage } from '@inertiajs/react';
 import { ActionTooltip } from '@/components/action-tooltip';
 import { StudioIcon, type IconName } from '@/components/studio-icon';
 import { SelectField } from '@/components/media-workflow';
 import { formatBytes, formatTime } from '@/lib/media-api';
 import { useShortsText } from '@/lib/shorts-i18n';
+import type { SharedData } from '@/types';
 import type { CaptionStyle, MediaProject, MediaSettings, ShortBeat, ShortClip } from '@/types/media';
 import '../../css/shorts.css';
 
@@ -146,6 +148,7 @@ const scoreTier = (score?: number | null) => (score == null ? 'none' : score >= 
 
 export function ShortsReview({ project, clips, settings, disabled, onChange, actions }: { project: MediaProject; clips: ShortClip[]; settings: MediaSettings; disabled: boolean; onChange: (next: ShortClip[]) => void; actions: ReactNode }) {
     const t = useShortsText();
+    const { locale } = usePage<SharedData>().props;
     const [open, setOpen] = useState<string | null>(null);
     const duration = project.metadata?.duration ?? 0;
     const update = (index: number, patch: Partial<ShortClip>) => onChange(clips.map((clip, i) => (i === index ? { ...clip, ...patch } : clip)));
@@ -165,7 +168,7 @@ export function ShortsReview({ project, clips, settings, disabled, onChange, act
                     <div className="sh-times">
                         {(['start', 'end'] as const).map((edge) => <div className="sh-time" key={edge}><span>{t(edge)}</span><div><button type="button" disabled={disabled} onClick={() => update(index, { [edge]: time(clip[edge] - 0.5) })}>−</button><strong>{formatTime(clip[edge])}</strong><button type="button" disabled={disabled} onClick={() => update(index, { [edge]: time(clip[edge] + 0.5) })}>+</button></div></div>)}
                     </div>
-                    {clip.hook && <p className="sh-hook"><StudioIcon name="sparkles" /><span><b>{t('why')}</b>{clip.hook}</span></p>}
+                    {(clip.hooks?.[locale] || clip.hook) && <p className="sh-hook"><StudioIcon name="sparkles" /><span><b>{t('why')}</b>{clip.hooks?.[locale] || clip.hook}</span></p>}
                     <button type="button" className="sh-captions-toggle" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}><StudioIcon name="captions" />{t('editCaptions')} <small>({clip.beats?.length ?? 0})</small><StudioIcon name="chevron" /></button>
                     {open === id && <ol className="sh-beats">{(clip.beats ?? []).map((beat, b) => <li key={b}><small>{formatTime(beat.start)}</small><input value={beat.text} maxLength={80} disabled={disabled} aria-label={t('captions') + ' ' + (b + 1)} onChange={(event) => update(index, { beats: (clip.beats ?? []).map((item, j) => (j === b ? { ...item, text: event.target.value } : item)) })} /><input className="sh-key" value={beat.highlight ?? ''} maxLength={80} disabled={disabled} placeholder={t('keyword')} aria-label={t('keyword')} onChange={(event) => update(index, { beats: (clip.beats ?? []).map((item, j) => (j === b ? { ...item, highlight: event.target.value } : item)) })} /></li>)}</ol>}
                 </div>
