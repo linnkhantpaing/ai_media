@@ -65,7 +65,7 @@ function Sidebar({ frame, mobile = false, adminArea = false, adminPage = 'dashbo
         <div className="studio-brand-row">
             <Link href={links.workspace} className="studio-brand" aria-label="ZATLAN Movie Media" onClick={onNavigate}>
                 <span className="studio-brand-logo"><BrandLogo /></span>
-                <span className="studio-brand-version">Version 2</span>
+                <span className="studio-brand-version">Version 1</span>
             </Link>
             {mobile && <button type="button" className="icon-button drawer-close" aria-label={t('closeNavigation')} onClick={onNavigate}><StudioIcon name="close" /></button>}
         </div>
