@@ -12,6 +12,8 @@ class MediaVoices
 {
     private ?bool $rubberband = null;
 
+    private ?bool $deesser = null;
+
     public function __construct(private MediaRuntime $runtime, private GeminiClient $gemini, private MediaStorage $storage) {}
 
     public static function filter(array $settings): string
@@ -33,30 +35,45 @@ class MediaVoices
         return 'aresample=48000,asetrate='.(48000 * $pitch).',aresample=48000,'.implode(',', $filters);
     }
 
-    /** Remove only synthesis edge silence; preserve all pauses inside the narration. */
+    /**
+     * Remove only synthesis edge silence (all pauses inside the narration stay), shape the tone with
+     * the chosen polish and level every take to the same loudness, so scenes sound like one session.
+     */
     public function prepareScene(array $voice, array $settings, string $directory, callable $cancelled): array
     {
         if ($cancelled()) {
             throw new MediaFailure('cancelled');
         }
-        $signature = hash('sha256', 'scene-edges-v1:'.hash_file('sha256', $voice['path']));
+        $polish = in_array($settings['voice_polish'] ?? 'broadcast', VoiceDirection::POLISH, true) ? $settings['voice_polish'] ?? 'broadcast' : 'broadcast';
+        $signature = hash('sha256', 'scene-master-v1:'.$polish.':'.hash_file('sha256', $voice['path']));
         $file = $directory.'/voice-edges-'.$signature.'.wav';
         if (! is_file($file)) {
             $trim = 'silenceremove=start_periods=1:start_duration=0.015:start_threshold=-55dB:start_silence=0.01:window=0.01';
+            $this->deesser ??= str_contains($this->runtime->execute('ffmpeg', ['-hide_banner', '-filters']), ' deesser ');
+            $shaped = $file.'.shaped.wav';
+            $measure = 'voice-loudness-'.$signature.'.txt';
             try {
                 $this->runtime->execute('ffmpeg', [
                     '-nostdin', '-v', 'error', '-y', '-i', $voice['path'],
-                    '-af', $trim.',areverse,'.$trim.',areverse,asetpts=PTS-STARTPTS',
-                    '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $file.'.partial',
+                    '-af', $trim.',areverse,'.$trim.',areverse,asetpts=PTS-STARTPTS,aresample=48000,'.VoiceDirection::polishChain($polish, $this->deesser),
+                    '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $shaped,
                 ], timeout: 90, cancelled: $cancelled);
-                $probe = $this->runtime->probe($file.'.partial');
+                $probe = $this->runtime->probe($shaped);
                 if ((float) ($probe['format']['duration'] ?? 0) <= 0.02) {
                     throw new MediaFailure('provider_response_invalid');
                 }
+                $gain = $this->levelGain($shaped, $measure, $directory, $cancelled);
+                $this->runtime->execute('ffmpeg', [
+                    '-nostdin', '-v', 'error', '-y', '-i', $shaped,
+                    '-af', 'volume='.$gain.'dB,alimiter=limit=0.89:level=false',
+                    '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $file.'.partial',
+                ], timeout: 90, cancelled: $cancelled);
                 rename($file.'.partial', $file);
             } finally {
-                if (is_file($file.'.partial')) {
-                    unlink($file.'.partial');
+                foreach ([$file.'.partial', $shaped, $directory.'/'.$measure] as $temporary) {
+                    if (is_file($temporary)) {
+                        unlink($temporary);
+                    }
                 }
             }
         }
@@ -66,6 +83,28 @@ class MediaVoices
         }
 
         return ['path' => $file, 'raw_duration' => $duration, 'duration' => $duration / $settings['speech_rate']];
+    }
+
+    /**
+     * Gain (dB) that brings a take to the target integrated loudness. Very short or quiet takes
+     * are clamped so a near-silent clip is never boosted into noise.
+     */
+    private function levelGain(string $file, string $measure, string $directory, callable $cancelled): float
+    {
+        $this->runtime->execute('ffmpeg', [
+            '-nostdin', '-v', 'error', '-y', '-i', $file,
+            '-af', 'ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.I:file='.$measure, '-f', 'null', '-',
+        ], directory: $directory, timeout: 90, cancelled: $cancelled);
+        $text = is_file($directory.'/'.$measure) ? (string) file_get_contents($directory.'/'.$measure) : '';
+        if (! preg_match_all('/lavfi\.r128\.I=(-?[0-9.]+)/', $text, $matches) || $matches[1] === []) {
+            return 0.0;
+        }
+        $loudness = (float) end($matches[1]);
+        if ($loudness <= -60) {
+            return 0.0;
+        }
+
+        return round(max(-15.0, min(20.0, VoiceDirection::TARGET_LUFS - $loudness)), 2);
     }
 
     /** Pitch-preserving speech fitting fills the scene rather than padding a short voice with silence. */
@@ -88,11 +127,20 @@ class MediaVoices
     public function line(MediaProject $project, array $line, array $settings, callable $cancelled): array
     {
         $identity = [$settings['narration_lang'] ?? 'my', $settings['voice_delivery'] ?? 'natural', $settings['name_dictionary'] ?? [], $line['text'], $settings['voice'], $settings['voice_style'], app(ProviderSettings::class)->resolved()['speech_model']];
+        $legacy = VoiceDirection::engine($settings) < VoiceDirection::ENGINE;
+        if (! $legacy) {
+            $identity[] = 'voice-lock-v1';
+        }
+        // A retake asks for a new performance of the same text: only that scene gets a new file.
+        $take = max(0, (int) ($line['voice_take'] ?? 0));
+        if ($take > 0) {
+            $identity[] = 'take:'.$take;
+        }
         $hash = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
         $relative = 'media/'.$project->id.'/voices/'.$hash.'.wav';
 
         /** Older cache keys included a rate that is applied locally, not sent to TTS. */
-        foreach (array_unique([$settings['speech_rate'], ...array_map(fn (int $step): float => $step / 100, range(50, 200, 5))]) as $rate) {
+        foreach ($legacy && $take === 0 ? array_unique([$settings['speech_rate'], ...array_map(fn (int $step): float => $step / 100, range(50, 200, 5))]) : [] as $rate) {
             $legacy = [...array_slice($identity, 0, 6), $rate, $identity[6]];
             $old = 'media/'.$project->id.'/voices/'.hash('sha256', json_encode($legacy, JSON_THROW_ON_ERROR)).'.wav';
             $oldFile = Storage::disk('local')->path($old);
@@ -110,7 +158,7 @@ class MediaVoices
                 try {
                     $this->storage->materialize($project, $relative);
                 } catch (MediaFailure) {
-                    $this->gemini->speech($line['text'], $settings['voice'], $settings['voice_style'].' Delivery: '.($settings['voice_delivery'] ?? 'natural').'. Pronunciation: '.json_encode($settings['name_dictionary'] ?? [], JSON_UNESCAPED_UNICODE), $file.'.partial', $settings['narration_lang'] ?? 'my');
+                    $this->gemini->speech($line['text'], $settings['voice'], VoiceDirection::style($settings), $file.'.partial', $settings['narration_lang'] ?? 'my');
                     if ($cancelled()) {
                         if (is_file($file.'.partial')) {
                             unlink($file.'.partial');

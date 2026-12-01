@@ -119,6 +119,7 @@ Route::middleware(['auth:web', EnsureCustomerAccess::class, 'auth.session', Ensu
             Route::post('/retry', [MediaProjectController::class, 'retry'])->name('media.retry');
             Route::post('/cancel', [MediaProjectController::class, 'cancel'])->name('media.cancel');
             Route::patch('/scenes', [RecapStudioController::class, 'scenes'])->name('media.scenes');
+            Route::post('/retake', [RecapStudioController::class, 'retake'])->middleware('throttle:30,1')->name('media.retake');
             Route::patch('/shorts', [ShortsController::class, 'update'])->name('media.shorts.update');
             Route::patch('/script', [MediaProjectController::class, 'script'])->name('media.script');
         });

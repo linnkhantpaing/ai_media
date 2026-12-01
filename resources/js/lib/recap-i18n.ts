@@ -142,3 +142,34 @@ Object.assign(words,{
  'Up to 720p on your plan':['သင့် Plan တွင် 720p အထိ','สูงสุด 720p ในแพ็กเกจของคุณ'],'Up to 1080p on your plan':['သင့် Plan တွင် 1080p အထိ','สูงสุด 1080p ในแพ็กเกจของคุณ'],'Videos on your plan include the ZATLAN watermark.':['သင့် Plan ဖြင့် ထုတ်သော ဗီဒီယိုများတွင် ZATLAN watermark ပါပါမည်။','วิดีโอในแพ็กเกจของคุณมีลายน้ำ ZATLAN'],
  'Upgrade to remove it':['ဖယ်ရှားရန် Upgrade လုပ်ပါ','อัปเกรดเพื่อเอาออก'],
 });
+
+// Voice tab (Voice Lock, styles, polish, retake)
+Object.assign(words,{
+ 'Narrator':['အသံပြောသူ','ผู้บรรยาย'],
+ 'Style':['ပြောပုံ','สไตล์'],
+ 'Recap Classic':['Recap ပုံမှန်','Recap คลาสสิก'],
+ 'Suspense':['သည်းထိတ်ရင်ဖို','ระทึกขวัญ'],
+ 'Storyteller':['ပုံပြင်ပြောသူ','นักเล่าเรื่อง'],
+ 'Documentary':['မှတ်တမ်းရုပ်ရှင်','สารคดี'],
+ 'Energetic':['တက်ကြွ','กระฉับกระเฉง'],
+ 'Custom':['စိတ်ကြိုက်','กำหนดเอง'],
+ 'Standard':['ပုံမှန်','มาตรฐาน'],
+ 'Calm':['တည်ငြိမ်','สงบ'],
+ 'Dramatic':['ဒရာမာဆန်','ดราม่า'],
+ 'Serious':['လေးနက်','จริงจัง'],
+ 'Warm':['နွေးထွေး','อบอุ่น'],
+ 'Voice Polish':['အသံ အချောကိုင်','ปรับแต่งเสียง'],
+ 'Natural':['သဘာဝ','ธรรมชาติ'],
+ 'Broadcast':['Broadcast','บรอดแคสต์'],
+ 'Voice Lock is on':['Voice Lock ဖွင့်ထားသည်','เปิด Voice Lock แล้ว'],
+ 'One consistent narrator for the whole video. Every scene is levelled to the same loudness.':['ဗီဒီယိုတစ်ပုဒ်လုံး အသံပြောသူ တစ်ယောက်တည်းလို တသမတ်တည်း ဖြစ်စေပြီး ဇာတ်ဝင်ခန်းတိုင်း အသံကျယ်တူအောင် ညှိပေးသည်။','ผู้บรรยายเสียงเดียวตลอดทั้งวิดีโอ ทุกฉากปรับความดังให้เท่ากัน'],
+ 'Classic voice':['ယခင် အသံစနစ်','เสียงแบบเดิม'],
+ 'This project was created before Voice Lock. Scenes are still levelled to the same loudness.':['ဤ project ကို Voice Lock မတိုင်မီ ဖန်တီးထားသည်။ ဇာတ်ဝင်ခန်းတိုင်း အသံကျယ်တူအောင်တော့ ညှိပေးသည်။','โปรเจกต์นี้สร้างก่อนมี Voice Lock แต่ทุกฉากยังปรับความดังให้เท่ากัน'],
+ 'Fine-tune':['အသေးစိတ် ချိန်ညှိရန်','ปรับละเอียด'],
+ 'Speed, volume, pitch and instructions':['အမြန်နှုန်း၊ အသံကျယ်၊ အသံအနိမ့်အမြင့်နှင့် ညွှန်ကြားချက်','ความเร็ว ความดัง ระดับเสียง และคำแนะนำ'],
+ 'Pronunciation & Voice Instructions':['အသံထွက်နှင့် ပြောပုံ ညွှန်ကြားချက်','การออกเสียงและคำแนะนำเสียง'],
+ 'e.g. Say “Thanos” as “Than-os”. Slow down a little at the ending.':['ဥပမာ - “Thanos” ကို “သာနို့စ်” ဟု ဖတ်ပါ။ အဆုံးပိုင်းတွင် နည်းနည်း နှေးပါ။','เช่น อ่าน “Thanos” ว่า “ธานอส” และช้าลงเล็กน้อยตอนจบ'],
+ 'Retake voice':['အသံ ပြန်ထုတ်ရန်','อัดเสียงใหม่'],
+ 'New take of this scene’s voice only. Other scenes stay as they are.':['ဤဇာတ်ဝင်ခန်း၏ အသံကိုသာ အသစ်ပြန်ထုတ်မည်။ အခြားဇာတ်ဝင်ခန်းများ မပြောင်းပါ။','สร้างเสียงใหม่เฉพาะฉากนี้ ฉากอื่นยังเหมือนเดิม'],
+});
+Object.assign(words,{'Turn on Voice Lock':['Voice Lock ဖွင့်ရန်','เปิด Voice Lock']});

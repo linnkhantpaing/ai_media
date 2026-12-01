@@ -468,7 +468,7 @@ class MediaProjectController extends Controller
                 'status' => $link('status'), 'upload' => $link('upload'), 'complete' => $link('complete'),
                 'update' => $link('update'), 'destroy' => $link('destroy'),
                 'uploadPage' => $link('upload.page'), 'setup' => $link('setup'), 'analysis' => $link('analysis'),
-                'start' => $link('start'), 'generate' => $link('generate'), 'scenes' => $link('scenes'), 'shorts' => $link('shorts.update'), 'styledSubtitles' => $link('file', ['kind' => 'styledSubtitles']), 'script' => $link('script'),
+                'start' => $link('start'), 'generate' => $link('generate'), 'scenes' => $link('scenes'), 'retake' => $link('retake'), 'shorts' => $link('shorts.update'), 'styledSubtitles' => $link('file', ['kind' => 'styledSubtitles']), 'script' => $link('script'),
                 'importRetry' => $link('import.retry'), 'importCancel' => $link('import.cancel'),
                 'retry' => $link('retry'), 'cancel' => $link('cancel'), 'reopen' => $link('reopen'),
                 'source' => $link('file', ['kind' => 'source']), 'poster' => $link('file', ['kind' => 'poster']),

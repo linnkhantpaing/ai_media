@@ -10,6 +10,7 @@ use App\Support\NameDictionary;
 use App\Support\StudioTesting;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -34,6 +35,32 @@ class RecapStudioController extends Controller
         });
 
         return response()->json(['name_dictionary' => $dictionary]);
+    }
+
+    /**
+     * Retake: a new performance of one scene's narration only. The scene's take number changes, so
+     * the next preview or export asks the AI voice for that scene again; every other scene keeps its file.
+     */
+    public function retake(Request $request, string $mediaProject): JsonResponse
+    {
+        $data = $request->validate(['revision' => ['required', 'string', 'size:64'], 'index' => ['required', 'integer', 'min:0']]);
+        DB::transaction(function () use ($request, $mediaProject, $data): void {
+            $project = MediaProject::where('user_id', $request->user()->id)->lockForUpdate()->findOrFail($mediaProject);
+            abort_unless($project->status === 'awaiting_review' && ! $project->busy() && ($project->settings['mode'] ?? '') === 'dub', 409);
+            if (! hash_equals(hash('sha256', json_encode($project->lines ?? [])), $data['revision'])) {
+                throw ValidationException::withMessages(['lines' => 'The script changed in another tab. Reload before saving.']);
+            }
+            $lines = $project->lines ?? [];
+            $index = (int) $data['index'];
+            if (! isset($lines[$index]) || ! ($lines[$index]['included'] ?? true)) {
+                throw ValidationException::withMessages(['index' => 'Choose a scene that is included in the video.']);
+            }
+            $lines[$index]['voice_take'] = min(99, (int) ($lines[$index]['voice_take'] ?? 0) + 1);
+            $project->forceFill(['lines' => $lines])->save();
+            $project->activeRun()->update(['lines' => $lines]);
+        });
+
+        return app(MediaProjectController::class)->status($request, $mediaProject);
     }
 
     public function scenes(SaveRecapScenesRequest $request, string $mediaProject): JsonResponse

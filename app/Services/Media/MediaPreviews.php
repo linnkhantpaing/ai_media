@@ -53,6 +53,7 @@ class MediaPreviews
         if ($preview->kind === 'voice') {
             $line = $lines[$preview->options['line'] ?? 0] ?? ['index' => 0, 'start' => 0, 'end' => 5, 'text' => "\u{1019}\u{1004}\u{103A}\u{1039}\u{1002}\u{101C}\u{102C}\u{1015}\u{102B}\u{104B} AI Media \u{1019}\u{103E} \u{1000}\u{103C}\u{102D}\u{102F}\u{1006}\u{102D}\u{102F}\u{1015}\u{102B}\u{1010}\u{101A}\u{103A}\u{104B}"];
             $voice = $this->voices->line($project, $line, $settings, $cancelled);
+            $voice = [...$voice, 'path' => $this->voices->prepareScene($voice, $settings, $directory, $cancelled)['path']];
             $path = $relative.'/voice.wav';
             $this->runtime->execute('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', $voice['path'], '-af', MediaVoices::filter($settings).',volume='.$settings['voice_volume'], '-ar', '48000', Storage::disk('local')->path($path)], timeout: 90, cancelled: $cancelled);
             $result = ['duration' => $voice['duration'], 'line' => $line['index']];
