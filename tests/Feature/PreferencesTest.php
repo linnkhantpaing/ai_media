@@ -118,6 +118,8 @@ class PreferencesTest extends TestCase
         $this->putJson('/settings/preferences', $this->payload(['workflow' => 'translate', 'subtitle_bold' => true, 'quality' => '1080p', 'output' => 'mp3']))
             ->assertUnprocessable()->assertJsonValidationErrors(['settings.subtitle_bold', 'settings.quality', 'settings.output']);
         $this->putJson('/settings/preferences', $this->payload(['workflow' => 'movie']))->assertUnprocessable()->assertJsonValidationErrors('settings.workflow');
+        // Shorts Maker is checked like the other workflows (it used to crash the feature lookup).
+        $this->putJson('/settings/preferences', $this->payload(['workflow' => 'shorts', 'output' => 'burn']))->assertUnprocessable()->assertJsonValidationErrors('settings.workflow');
     }
 
     public function test_values_a_plan_no_longer_includes_are_not_applied_to_new_projects(): void

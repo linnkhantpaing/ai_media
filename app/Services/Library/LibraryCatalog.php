@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Http;
  */
 class LibraryCatalog
 {
+    /** New YouTube searches one customer may start per day (see spendSearch). */
+    public const SEARCHES_PER_DAY = 30;
+
     public const PAGE = 16;
 
     /** Countries merged into the worldwide trending mix. */
@@ -145,6 +148,7 @@ class LibraryCatalog
         }
 
         return $this->cached('search:'.sha1(json_encode($params)), 86400, function () use ($params, $filters): array {
+            $this->spendSearch($filters['user'] ?? null);
             $response = $this->call('search', $params, 100);
             $ids = array_values(array_filter(array_map(fn ($item) => $item['id']['videoId'] ?? null, $response['items'] ?? [])));
             $items = $this->videos($ids);
@@ -276,6 +280,22 @@ class LibraryCatalog
             'likes' => (int) ($video['statistics']['likeCount'] ?? 0), 'published_at' => $snippet['publishedAt'] ?? null,
             'license' => ($video['status']['license'] ?? '') === 'creativeCommon' ? 'cc' : 'standard', 'live' => in_array($live, ['live', 'upcoming'], true) ? $live : null,
             'description' => mb_substr((string) ($snippet['description'] ?? ''), 0, 3000), 'url' => 'https://www.youtube.com/watch?v='.$video['id']];
+    }
+
+    /**
+     * A new (uncached) YouTube search costs 100 of the 10,000 daily units shared by every customer,
+     * so one customer may start at most SEARCHES_PER_DAY of them per Pacific day. Cached pages are free.
+     */
+    private function spendSearch(?int $user): void
+    {
+        if ($user === null) {
+            return;
+        }
+        $key = 'library-searches:'.$user.':'.now('America/Los_Angeles')->toDateString();
+        Cache::add($key, 0, now()->addDays(2));
+        if (Cache::increment($key) > self::SEARCHES_PER_DAY) {
+            throw new LibraryUnavailable('limit');
+        }
     }
 
     private function call(string $endpoint, array $params, int $units): array

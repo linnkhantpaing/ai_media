@@ -83,7 +83,7 @@ class MediaLibrary
         }
         $first = empty($filters['page']);
         try {
-            $page = $this->catalog->page($filters);
+            $page = $this->catalog->page([...$filters, 'user' => $user->id]);
         } catch (LibraryUnavailable $failure) {
             return ['items' => [], 'hot' => [], 'picks' => [], 'next' => null, 'stale' => false, 'limited' => $failure->reason === 'limit', 'error' => $failure->reason];
         }
@@ -123,7 +123,10 @@ class MediaLibrary
 
     public function saved(User $user, array $filters): array
     {
-        // A saved video whose project finished moves to Done by itself.
+        // A saved video whose project was deleted returns to To do; one whose project finished moves to Done.
+        DB::table('media_library_items')->where('user_id', $user->id)->whereNotNull('media_project_id')
+            ->whereNotIn('media_project_id', MediaProject::where('user_id', $user->id)->select('id'))
+            ->update(['media_project_id' => null, 'status' => DB::raw("CASE WHEN status = 'progress' THEN 'todo' ELSE status END"), 'updated_at' => now()]);
         DB::table('media_library_items')->where('user_id', $user->id)->where('status', 'progress')->whereNotNull('media_project_id')
             ->whereIn('media_project_id', MediaProject::where('user_id', $user->id)->where('status', 'completed')->select('id'))->update(['status' => 'done', 'updated_at' => now()]);
         $query = DB::table('media_library_items')->where('user_id', $user->id)
@@ -197,6 +200,11 @@ class MediaLibrary
                 'too_long' => 'This video is longer than your plan allows for '.$label.'.',
                 default => 'Not enough minutes left for this video. Buy minutes or choose a shorter video.',
             }]);
+        }
+        // Library videos arrive through the link import, so the plan must include YouTube Import (as in Studio).
+        $assignment = $user->currentPackageAssignment;
+        if (! StudioTesting::enabled() && $assignment && ! PackageCatalog::features($assignment->effectiveSnapshot()['definition'] ?? [])['youtube']) {
+            throw ValidationException::withMessages(['workflow' => 'YouTube Import is not included in your plan. Upgrade to send library videos to Studio.']);
         }
         try {
             $project = app(YouTubeImports::class)->initialize($user->id, ['client_id' => (string) Str::uuid(), 'url' => $item['url'], 'title' => mb_substr($item['title'], 0, 250)]);

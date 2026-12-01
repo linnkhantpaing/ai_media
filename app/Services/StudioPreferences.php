@@ -76,7 +76,7 @@ class StudioPreferences
         $picked = array_intersect_key(MediaSettings::normalize($settings), array_flip(self::KEYS));
         $picked = array_intersect_key($picked, $settings + (isset($settings['workflow']) ? ['mode' => true] : []));
         if (isset($picked['workflow'])) {
-            $picked['mode'] = $picked['workflow'] === 'subtitles' ? 'subs' : 'dub';
+            $picked['mode'] = in_array($picked['workflow'], ['subtitles', 'shorts'], true) ? 'subs' : 'dub';
         }
 
         return $picked;
@@ -123,7 +123,7 @@ class StudioPreferences
                     unset($overrides[$key]);
                 }
             }
-            $workflowFeature = ['movie' => 'movie', 'translate' => 'dub', 'subtitles' => 'subs'][$overrides['workflow'] ?? ''] ?? null;
+            $workflowFeature = PackageCatalog::WORKFLOWS[$overrides['workflow'] ?? ''] ?? null;
             if ($workflowFeature && ! $features[$workflowFeature]) {
                 unset($overrides['workflow'], $overrides['mode']);
             }
@@ -189,7 +189,7 @@ class StudioPreferences
             return $errors;
         }
         $message = 'Not included in your plan. Upgrade in Billing & Payments to use it.';
-        if (! $features[['movie' => 'movie', 'translate' => 'dub', 'subtitles' => 'subs'][$settings['workflow']]]) {
+        if (! ($features[PackageCatalog::WORKFLOWS[$settings['workflow']] ?? ''] ?? false)) {
             $errors[$prefix.'.workflow'] = $message;
         }
         if (! $features[['burn' => 'mp4', 'srt' => 'srt', 'mp3' => 'audio', 'wav' => 'audio'][$settings['output']]]) {

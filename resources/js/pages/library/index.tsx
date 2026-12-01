@@ -504,7 +504,7 @@ function Drawer({ target, plan, endpoints, t, nf, lang, related, onClose, onOpen
                                 {video.project && <div className="ml-note is-mint"><StudioIcon name="check" /><span>{t('alreadyMade')}</span><Link href={endpoints.project.replace('ID', String(video.project))}>{t('openProject')}</Link></div>}
 
                                 <section className="ml-panel"><h3>{t('canDo')}</h3>
-                                    <ul className="ml-plan-table">{WORKFLOWS.map((wf) => { const b = plan.testing ? null : blockerFor(plan, wf, video.duration); const r = plan.workflows[wf]; return <li key={wf} className={b ? 'is-blocked' : 'is-ok'}>
+                                    <ul className="ml-plan-table">{WORKFLOWS.filter((wf) => plan.workflows[wf]?.access !== 'hidden').map((wf) => { const b = plan.testing ? null : blockerFor(plan, wf, video.duration); const r = plan.workflows[wf]; return <li key={wf} className={b ? 'is-blocked' : 'is-ok'}>
                                         <StudioIcon name={WF_ICON[wf]} /><span>{t('wf_' + wf)}</span>
                                         <em>{b === null ? (r.available !== null && !plan.testing ? t('fitsUses', { need: minutes(video.duration), left: minutes(r.available) }) : t('fitsShort')) : b === 'too_long' ? t('tooLong', { max: minutes(r.max ?? 0) }) : b === 'no_minutes' ? t('needsMin', { need: minutes(video.duration), left: minutes(r.available ?? 0) }) : b === 'no_plan' ? t('noPlan') : t('notInPlan', { workflow: '' }).trim()}</em>
                                         {b === 'no_minutes' && <Link href={endpoints.billing}>{t('buyMinutes')}</Link>}{(b === 'not_included' || b === 'too_long') && <Link href={endpoints.plan}>{t('upgrade')}</Link>}{b === 'no_plan' && <Link href={endpoints.plan}>{t('viewPlans')}</Link>}
@@ -536,7 +536,9 @@ function Drawer({ target, plan, endpoints, t, nf, lang, related, onClose, onOpen
 function SendDialog({ item, plan, endpoints, t, onClose }: { item: Item; plan: Plan; endpoints: Endpoints; t: T; onClose: () => void }) {
     const toast = useToast();
     const status = (wf: Workflow) => (plan.testing ? null : blockerFor(plan, wf, item.duration));
-    const [choice, setChoice] = useState<Workflow | null>(() => WORKFLOWS.find((wf) => status(wf) === null) ?? null);
+    // Workflows the plan hides are not offered at all; locked ones show with an upgrade note.
+    const offered = WORKFLOWS.filter((wf) => plan.workflows[wf]?.access !== 'hidden');
+    const [choice, setChoice] = useState<Workflow | null>(() => offered.find((wf) => status(wf) === null) ?? null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const rule = choice ? plan.workflows[choice] : null;
@@ -557,14 +559,14 @@ function SendDialog({ item, plan, endpoints, t, onClose }: { item: Item; plan: P
     return <MediaDialog open title={t('sendTitle')} onClose={() => !busy && onClose()} className="ml-send" headerIcon="send-to" animated>
         <div className="ml-send-video">{item.thumbnail && <img src={item.thumbnail} alt="" />}<div><strong>{item.title}</strong><small>{item.channel}{item.duration ? ' · ' + clock(item.duration) : ''}</small></div></div>
         <p className="ml-send-label">{t('chooseWhat')}</p>
-        <div className="ml-wf-grid">{WORKFLOWS.map((wf) => { const b = status(wf); const r = plan.workflows[wf]; return <button type="button" key={wf} className={'ml-wf' + (choice === wf ? ' is-on' : '') + (b ? ' is-blocked' : '')} disabled={!!b} onClick={() => setChoice(wf)} aria-pressed={choice === wf}>
+        <div className="ml-wf-grid">{offered.map((wf) => { const b = status(wf); const r = plan.workflows[wf]; return <button type="button" key={wf} className={'ml-wf' + (choice === wf ? ' is-on' : '') + (b ? ' is-blocked' : '')} disabled={!!b} onClick={() => setChoice(wf)} aria-pressed={choice === wf}>
             <span className="ml-wf-icon"><StudioIcon name={WF_ICON[wf]} /></span><strong>{t('wf_' + wf)}</strong>
             <small>{b === null ? t('fitsShort') : b === 'not_included' ? <><StudioIcon name="lock" />{t('pro')}</> : b === 'too_long' ? t('tooLong', { max: minutes(r.max ?? 0) }) : b === 'no_minutes' ? t('needsMin', { need: minutes(item.duration), left: minutes(r.available ?? 0) }) : t('noPlan')}</small>
         </button>; })}</div>
         {choice && <p className="ml-send-usage"><StudioIcon name="clock" />{rule && rule.available !== null && !plan.testing ? t('usage', { length: clock(item.duration), need: minutes(item.duration), workflow: t('wf_' + choice), left: minutes(rule.available) }) : t('usageUnlimited', { length: clock(item.duration) })}</p>}
         {!choice && (() => {
             // Buying minutes only helps when some workflow is short of minutes; otherwise the plan must change.
-            const minutesHelp = plan.active && WORKFLOWS.some((wf) => status(wf) === 'no_minutes');
+            const minutesHelp = plan.active && offered.some((wf) => status(wf) === 'no_minutes');
             return <div className="ml-note is-amber"><StudioIcon name="lock" /><span>{!plan.active ? t('noPlan') : t('nothingFits')}</span>
                 <Link href={minutesHelp ? endpoints.billing : endpoints.plan}>{!plan.active ? t('viewPlans') : minutesHelp ? t('buyMinutes') : t('upgrade')}</Link></div>;
         })()}

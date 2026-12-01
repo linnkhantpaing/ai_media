@@ -8,9 +8,11 @@ use App\Models\MediaProject;
 use App\Models\Package;
 use App\Models\PackageVersion;
 use App\Models\User;
+use App\Services\Library\LibraryCatalog;
 use App\Services\Library\LibrarySettings;
 use App\Support\YouTubeUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -125,6 +127,14 @@ class MediaLibraryTest extends TestCase
         $feed = $this->actingAs($user)->getJson('/library/feed?tab=movies&q=ssssssssssss')->assertOk()->json();
         $this->assertSame([], $feed['items']);
         $this->assertNull($feed['next']);
+
+        // One customer cannot spend the shared daily quota: new searches stop at the daily cap,
+        // while a search already cached still answers.
+        Cache::put('library-searches:'.$user->id.':'.now('America/Los_Angeles')->toDateString(), LibraryCatalog::SEARCHES_PER_DAY, now()->addDay());
+        $sent = count(Http::recorded());
+        $this->getJson('/library/feed?tab=movies&q=brand+new+search')->assertOk()->assertJsonPath('limited', true)->assertJsonPath('items', []);
+        $this->assertSame($sent, count(Http::recorded()));
+        $this->getJson('/library/feed?tab=movies&q='.urlencode('avengrs endgame'))->assertOk()->assertJsonPath('items.0.id', 'aaaaaaaaaaa');
     }
 
     public function test_saving_tracks_a_to_do_status_and_note_per_customer(): void
@@ -159,6 +169,27 @@ class MediaLibraryTest extends TestCase
         Queue::assertPushed(ImportYouTubeVideo::class, fn ($job) => $job->projectId === $project->id);
         $this->assertDatabaseHas('media_library_items', ['user_id' => $user->id, 'video_id' => 'short_classic', 'status' => 'progress', 'media_project_id' => $project->id]);
         $this->getJson('/library/video/archive/short_classic')->assertOk()->assertJsonPath('video.project', $project->id)->assertJsonPath('video.saved.status', 'progress');
+    }
+
+    public function test_send_needs_youtube_import_in_the_plan_and_a_deleted_project_returns_the_video_to_to_do(): void
+    {
+        Queue::fake();
+        $this->fakeArchive('00:02:00');
+        $user = $this->customer(['workflows' => ['movie' => ['access' => 'locked']], 'features' => [...Package::factory()->make()->definition['features'], 'youtube' => false]]);
+        $this->actingAs($user)->postJson('/library/send', ['source' => 'archive', 'id' => 'short_classic', 'workflow' => 'subtitles'])
+            ->assertUnprocessable()->assertJsonValidationErrors('workflow');
+        Queue::assertNothingPushed();
+
+        // A saved video whose project was deleted goes back to To do and no longer points at it.
+        $owner = $this->customer();
+        $project = MediaProject::factory()->create(['user_id' => $owner->id]);
+        $id = DB::table('media_library_items')->insertGetId(['user_id' => $owner->id, 'source' => 'archive', 'video_id' => 'gone', 'title' => 'Gone', 'duration' => 60, 'license' => 'public_domain',
+            'status' => 'progress', 'media_project_id' => $project->id, 'created_at' => now(), 'updated_at' => now()]);
+        $project->delete();
+        $feed = $this->actingAs($owner)->getJson('/library/feed?tab=saved')->assertOk()->json();
+        $this->assertSame([null, 'todo'], [$feed['items'][0]['project'], $feed['items'][0]['saved']['status']]);
+        $this->assertSame(1, $feed['counts']['todo']);
+        $this->assertDatabaseHas('media_library_items', ['id' => $id, 'status' => 'todo', 'media_project_id' => null]);
     }
 
     public function test_send_refuses_videos_longer_than_the_plan_allows_and_customers_without_a_plan(): void
