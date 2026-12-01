@@ -297,9 +297,10 @@ export default function MediaLibraryPage(props: Props) {
                         </button>)}</div>
                     </section>}
                     {filters.q ? <div className="ml-query" role="status">
-                        <span className="ml-query-chip"><StudioIcon name="search" /><b title={filters.q}>{filters.q}</b>
-                            <button type="button" aria-label={t('clearSearch')} title={t('clearSearch')} onClick={() => { setDraft(''); patch({ q: '' }); }}><StudioIcon name="close" /></button></span>
-                        {!loading && <small>{shown.length > 0 ? t('showing', { count: shown.length }) : t('noMatch')}</small>}
+                        <i className={'ml-query-dot ' + (loading ? 'is-wait' : shown.length > 0 ? 'is-ok' : 'is-none')} aria-hidden="true" />
+                        <b title={filters.q}>“{filters.q}”</b>
+                        <small>{loading ? t('loading') + '…' : shown.length > 0 ? t('showing', { count: shown.length }) : t('noMatch')}</small>
+                        <button type="button" className="ml-query-clear" aria-label={t('clearSearch')} title={t('clearSearch')} onClick={() => { setDraft(''); patch({ q: '' }); }}><StudioIcon name="close" /></button>
                     </div> : <div className="ml-section-head ml-grid-head"><h2>{heading}</h2>{!loading && shown.length > 0 && <span>{t('showing', { count: shown.length })}</span>}</div>}
                     {loading ? <div className="ml-grid">{Array.from({ length: 8 }, (_, i) => <div className="ml-card is-skeleton" key={i}><div className="ml-thumb" /><div className="ml-body"><i /><i /><i /></div></div>)}</div>
                         : shown.length === 0 ? (tab === 'saved' ? <State icon="bookmark" title={t('nothingHere')} text={t('savedEmpty')} action={<button type="button" className="media-button primary ml-btn" onClick={() => switchTab(home)}><StudioIcon name="search" />{t('browseLibrary')}</button>} />
