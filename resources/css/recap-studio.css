@@ -86,3 +86,7 @@
 .recap-voice-lock>span{flex:1;min-width:0}
 .recap-voice-lock-on{flex-shrink:0;align-self:center;padding:5px 10px;border:0;border-radius:999px;font-size:9.5px;font-weight:800;color:var(--text-inverse);background:var(--primary);cursor:pointer}
 .recap-voice-lock-on:disabled{opacity:.5;cursor:not-allowed}
+/* Opening Voice & Look while the script saves */
+.recap-opening{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--primary) 12%,var(--surface));box-shadow:0 4px 12px #00000033;color:var(--text-secondary);font-size:10.5px;line-height:1.6}
+.recap-opening>svg{width:18px!important;height:18px!important;color:var(--primary)}
+.recap-opening b{display:block;color:var(--text);font-size:11.5px}
