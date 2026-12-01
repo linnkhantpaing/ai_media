@@ -26,7 +26,7 @@ const words = {
     filters: ['Filters', 'Filter များ', 'ตัวกรอง'], apply: ['Apply', 'အသုံးပြုရန်', 'ใช้'],
     hotNow: ['Hot now', 'ယခု Hot', 'มาแรงตอนนี้'], updatedAgo: ['updated {time}', '{time} က update', 'อัปเดต {time}'], worldMix: ['Worldwide mix', 'ကမ္ဘာ့ trending ပေါင်း', 'รวมทั่วโลก'],
     picks: ["Editor's Picks", 'Editor ရွေးချယ်ချက်', 'คัดเลือกโดยบรรณาธิการ'], pick: ['Pick', 'Pick', 'เลือก'],
-    popular: ['Popular', 'လူကြိုက်များ', 'ยอดนิยม'], resultsFor: ['Results for “{q}”', '“{q}” အတွက် ရလဒ်များ', 'ผลลัพธ์สำหรับ “{q}”'],
+    popular: ['Popular', 'လူကြိုက်များ', 'ยอดนิยม'], resultsFor: ['Search results for “{q}”', '“{q}” အတွက် ရှာဖွေမှု ရလဒ်များ', 'ผลการค้นหาสำหรับ “{q}”'],
     showing: ['Showing {count} results', 'ရလဒ် {count} ခု', 'แสดง {count} รายการ'], loadMore: ['Load more', 'ထပ်ကြည့်ရန်', 'โหลดเพิ่ม'],
     endOfList: ["That's everything for this search", 'ဒီရှာဖွေမှုအတွက် ဒါအကုန်ပါပဲ', 'แสดงครบแล้วสำหรับการค้นหานี้'], searchYoutube: ['Search YouTube for more', 'YouTube တွင် ထပ်ရှာရန်', 'ค้นหาเพิ่มใน YouTube'],
     footer: ['Videos from YouTube. Free Classics from the Internet Archive (public domain).', 'ဗီဒီယိုများ YouTube မှ။ Free Classics များ Internet Archive (public domain) မှ။', 'วิดีโอจาก YouTube หนังคลาสสิกฟรีจาก Internet Archive (สาธารณสมบัติ)'],

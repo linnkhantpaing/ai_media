@@ -462,3 +462,4 @@ body.ml-lock{overflow:hidden}
 .ml-query-clear:hover{color:var(--text);background:color-mix(in srgb,var(--text) 10%,transparent)}
 .ml-query-clear svg{width:11px;height:11px}
 @media (max-width:720px){.ml .media-button.ml-btn.ml-search-go{width:36px;min-width:36px;padding:0}}
+.ml-query-text{min-width:0;max-width:min(620px,70vw);overflow:hidden;color:var(--text-muted);font-size:11px;font-weight:500;white-space:nowrap;text-overflow:ellipsis}
