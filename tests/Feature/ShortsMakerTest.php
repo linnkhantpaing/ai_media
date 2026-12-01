@@ -98,6 +98,7 @@ class ShortsMakerTest extends TestCase
     {
         $this->fakeProvider();
         $project = $this->project();
+        $project->user->forceFill(['preferred_locale' => 'my'])->save();
         $run = MediaRun::factory()->for($project, 'project')->create(['settings' => $project->settings, 'lines' => [], 'stages' => []]);
         $project->update(['active_run_id' => $run->id, 'status' => 'queued']);
         $usage = app(UsageLedger::class)->reserve($run);
@@ -112,6 +113,8 @@ class ShortsMakerTest extends TestCase
         $this->assertSame('Wonders', $clip['beats'][0]['highlight']);
         $this->assertSame('', $clip['beats'][2]['highlight']);
         Http::assertSentCount(3);
+        // "Why it works" is written in the creator's app language.
+        Http::assertSent(fn (Request $request) => str_contains(json_encode($request->data(), JSON_UNESCAPED_UNICODE), 'why it works, written in Burmese (Myanmar)'));
 
         $revision = hash('sha256', json_encode($project->lines));
         $this->actingAs($project->user)->patchJson('/media/projects/'.$project->id.'/shorts', ['revision' => $revision, 'clips' => [
