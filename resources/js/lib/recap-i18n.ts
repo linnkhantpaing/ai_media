@@ -25,7 +25,7 @@ const words:Record<string,[string,string]>={
 'Some scenes need more source detail or an unlocked script. Review them before exporting.':['အချို့အပိုင်းများတွင် မူရင်းအချက်အလက် ထပ်လိုခြင်း သို့မဟုတ် စာမူလော့ခ်ဖြုတ်ရန် လိုသည်။ မထုတ်ယူမီ ပြန်စစ်ပါ။','บางฉากต้องมีข้อมูลต้นฉบับเพิ่มหรือปลดล็อกบท โปรดตรวจสอบก่อนส่งออก'],
 'Apply script':['စာမူ အတည်ပြုရန်','นำบทไปใช้'],
 'The script changed. Adjust it again.':['စာမူပြောင်းသွားပါပြီ။ ပြန်ညှိပေးပါ။','บทเปลี่ยนไปแล้ว โปรดปรับอีกครั้ง'],
-'Hide original subtitles':['မူရင်းစာတန်း ဖျောက်ရန်','ซ่อนคำบรรยายเดิม'],
+'Hide original subtitles':['မူရင်းစာတန်း ဖုံးရန်','ปิดบังคำบรรยายเดิม'],
 'Covers text burned into the source. Adjust the cover area in the preview.':['မူရင်းဗီဒီယိုတွင်ပါပြီးသား စာတန်းကို ဖုံးပေးသည်။ Preview တွင် ဖုံးမည့်နေရာ ညှိပါ။','ปิดบังข้อความที่ฝังในวิดีโอ ปรับพื้นที่ปิดบังในตัวอย่าง'],
 'Auto duck background during narration':['စကားပြောချိန် နောက်ခံအသံ အလိုအလျောက်လျှော့ရန်','ลดเสียงพื้นหลังอัตโนมัติขณะบรรยาย'],
 'Music gets quieter while narration speaks and returns between phrases.':['ဇာတ်ကြောင်းပြောနေချိန် တီးလုံးလျော့ပြီး စကားရပ်ချိန် ပြန်ကျယ်လာမည်။','เสียงดนตรีเบาลงขณะบรรยายและกลับมาดังระหว่างช่วงพัก'],
@@ -173,4 +173,3 @@ Object.assign(words,{
  'New take of this scene’s voice only. Other scenes stay as they are.':['ဤဇာတ်ဝင်ခန်း၏ အသံကိုသာ အသစ်ပြန်ထုတ်မည်။ အခြားဇာတ်ဝင်ခန်းများ မပြောင်းပါ။','สร้างเสียงใหม่เฉพาะฉากนี้ ฉากอื่นยังเหมือนเดิม'],
 });
 Object.assign(words,{'Turn on Voice Lock':['Voice Lock ဖွင့်ရန်','เปิด Voice Lock']});
-Object.assign(words,{'Cuts off the bottom strip of the source so its burned-in subtitles never show. No blur is added.':['မူရင်းဗီဒီယို၏ အောက်ခြေ စာတန်းအပိုင်းကို ဖြတ်ထုတ်၍ မူရင်းစာတန်း လုံးဝ မပေါ်တော့ပါ။ Blur မထည့်ပါ။','ตัดแถบด้านล่างของวิดีโอต้นฉบับออก คำบรรยายเดิมจะไม่แสดงเลย ไม่มีการเบลอ']});
