@@ -28,6 +28,12 @@ class PrepareMediaPreview implements ShouldBeUnique, ShouldQueue
         $this->onQueue('media');
     }
 
+    /** A preview that waits on Google's limit keeps its place until the limit resets. */
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addDays(2);
+    }
+
     public function uniqueId(): string
     {
         return $this->previewId;
@@ -49,10 +55,14 @@ class PrepareMediaPreview implements ShouldBeUnique, ShouldQueue
         try {
             $service->process($preview);
         } catch (MediaFailure $failure) {
-            if ($failure->retryable && $this->job && $this->attempts() < $this->tries && ! $preview->fresh()->cancel_requested) {
-                $preview->refresh();
-                $preview->update(['status' => 'queued', 'error_code' => $failure->reason, 'result' => [...($preview->result ?? []), 'retryAt' => now()->addSeconds($failure->retryAfter ?? 30)->toIso8601String()]]);
-                $this->release($failure->retryAfter ?? 30);
+            $preview->refresh();
+            // Google's limit is a wait, not a failure; other retryable errors get a few tries.
+            $limit = ProcessMediaRun::providerLimit($failure);
+            $failures = (int) (($preview->result ?? [])['failures'] ?? 0) + ($limit ? 0 : 1);
+            if ($failure->retryable && $this->job && ($limit || $failures < $this->tries) && ! $preview->cancel_requested) {
+                $delay = max(5, $failure->retryAfter ?? 30);
+                $preview->update(['status' => 'queued', 'error_code' => $failure->reason, 'result' => [...($preview->result ?? []), 'failures' => $failures, 'retryAt' => now()->addSeconds($delay)->toIso8601String()]]);
+                $this->release($delay);
 
                 return;
             }

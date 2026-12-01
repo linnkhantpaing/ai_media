@@ -72,6 +72,7 @@ YTDLP_PATH=/usr/local/bin/yt-dlp
 MEDIA_NODE_BINARY=/usr/bin/node
 
 MEDIA_STUDIO_TESTING=false
+MEDIA_WORKER_QUEUES=media-inspect,media
 ```
 
 > `APP_ENV` ကို `local` မထားပါနှင့် (plan limit များ ကျော်သွားမည်)။
@@ -102,7 +103,9 @@ php artisan app:create-owner admin@your-domain.com
 
 ```ini
 [program:zatlan-worker]
-command=php /var/www/ai_media/artisan media:work --name="Testing Worker 01"
+process_name=%(program_name)s_%(process_num)02d
+command=php /var/www/ai_media/artisan media:work --name="Worker %(process_num)02d"
+numprocs=2
 directory=/var/www/ai_media
 user=www-data
 autostart=true
@@ -115,8 +118,20 @@ redirect_stderr=true
 ```bash
 supervisorctl reread
 supervisorctl update
-supervisorctl start zatlan-worker
+supervisorctl start zatlan-worker:*
 ```
+
+---
+
+> `numprocs` = server ပေါ်တွင် တစ်ပြိုင်နက် ထုတ်မည့် ဗီဒီယို အရေအတွက် (CPU core ၂ ခုလျှင် ၁ ခု ခန့်)။ Worker တစ်ခုစီ နာမည်မတူရပါ။
+
+### Server ထပ်တိုးခြင်း (code ပြင်ရန် မလို)
+
+1. Worker server အသစ်တွင် code version တူ တင်ပြီး `.env` ကို web server မှ ကူးပါ (APP_KEY, DB, R2 တူရမည်)။
+2. ffmpeg / ffprobe / yt-dlp နှင့် `storage/app/bin/fonts/` ထည့်ပါ။
+3. `.env` တွင် `MEDIA_WORKER_QUEUES=media` (ဗီဒီယို ထုတ်ခြင်းသာ)။ Web server သည် `media-inspect,media` (upload စစ်ခြင်း ပါ) အတိုင်း ထားရမည်။
+4. အပေါ်က Supervisor config ဖြင့် worker run ပါ (numprocs ကို CPU အလိုက်)။ Cron ကို web server တစ်လုံးတည်းတွင်သာ ထားပါ။
+5. MySQL ကို worker server ၏ private IP မှ ဝင်ခွင့်ပေးပါ။
 
 ---
 
@@ -153,7 +168,7 @@ php artisan about
 php artisan media:provider-check --speech
 php artisan media:storage-check --write
 php artisan schedule:list
-supervisorctl status zatlan-worker
+supervisorctl status zatlan-worker:*
 ```
 
 Admin → Operations → **Scheduled Tasks** တွင် Scheduler (cron) နှင့် Media worker နှစ်ခုလုံး 🟢 ဖြစ်ရမည်။
@@ -170,7 +185,7 @@ npm ci && npm run build
 php artisan migrate --force
 php artisan optimize:clear
 php artisan config:cache && php artisan route:cache && php artisan view:cache && php artisan event:cache
-supervisorctl restart zatlan-worker
+supervisorctl restart zatlan-worker:*
 php artisan up
 ```
 

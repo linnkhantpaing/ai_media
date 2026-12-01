@@ -174,3 +174,8 @@ Object.assign(words,{
 });
 Object.assign(words,{'Turn on Voice Lock':['Voice Lock ဖွင့်ရန်','เปิด Voice Lock']});
 Object.assign(words,{'Preparing Voice & Look':['အသံနှင့် အပြင်အဆင် ပြင်ဆင်နေသည်','กำลังเตรียมเสียงและรูปลักษณ์'],'Saving your script. Long scripts can take a moment — the tools unlock when it is done.':['စာမူကို သိမ်းနေပါသည်။ စာမူရှည်လျှင် ခဏကြာနိုင်ပါသည် — ပြီးလျှင် ကိရိယာများ အသုံးပြုနိုင်ပါမည်။','กำลังบันทึกสคริปต์ สคริปต์ยาวอาจใช้เวลาสักครู่ เครื่องมือจะใช้ได้เมื่อเสร็จ']});
+
+Object.assign(words,{
+ 'Google AI is busy right now. Your progress is saved and continues automatically in':['Google AI အလုပ်များနေပါသည်။ လုပ်ပြီးသမျှ သိမ်းထားပြီး အလိုအလျောက် ဆက်လုပ်ပါမည် —','Google AI ไม่ว่างในขณะนี้ ความคืบหน้าถูกบันทึกไว้และจะทำต่ออัตโนมัติใน'],
+ 'Google AI daily limit reached. Your progress is saved and continues automatically after the daily reset, at about':['Google AI ၏ တစ်ရက်စာ ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ လုပ်ပြီးသမျှ သိမ်းထားပြီး ကန့်သတ်ချက် ပြန်စချိန်တွင် အလိုအလျောက် ဆက်လုပ်ပါမည် — ခန့်မှန်း','ถึงขีดจำกัดรายวันของ Google AI แล้ว ความคืบหน้าถูกบันทึกไว้และจะทำต่ออัตโนมัติหลังรีเซ็ต ประมาณ'],
+});

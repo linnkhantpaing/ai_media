@@ -27,7 +27,7 @@ export interface MediaProject {
     import: { stage: string; downloadedBytes: number; cancelRequested: boolean } | null;
     metadata: { duration: number; width: number; height: number; aspect: string; audio: boolean; poster: boolean; output?: { format?: string; duration?: number; bytes: number; width?: number; height?: number; segments: number } } | null;
     settings: MediaSettings; lines: MediaLine[]; shorts?: ShortExport[]; updatedAt: string; hasOutput: boolean; hasAudio: boolean; hasSubtitles: boolean; previewBusy: boolean; latestPreview: MediaPreview | null;
-    run: { id: string; status: string; phase: string; stage: string; progress: number; stageProgress?:number; stages: Record<string, string>; errorCode: string | null; cancelRequested: boolean } | null;
+    run: { id: string; status: string; phase: string; stage: string; progress: number; stageProgress?:number; stages: Record<string, string>; errorCode: string | null; cancelRequested: boolean; retryAt?: string | null } | null;
     links: Record<'scenes' | 'retake' | 'styledSubtitles' | 'status' | 'upload' | 'complete' | 'update' | 'destroy' | 'uploadPage' | 'setup' | 'analysis' | 'start' | 'generate' | 'script' | 'retry' | 'cancel' | 'reopen' | 'importRetry' | 'importCancel' | 'source' | 'poster' | 'video' | 'audio' | 'previews' | 'subtitles' | 'shorts', string>;
 }
 export interface MediaPageProps {

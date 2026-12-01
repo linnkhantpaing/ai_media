@@ -142,7 +142,7 @@ class PreferencesController extends Controller
                     $disk->move($temporary, $path);
                 });
             } catch (MediaFailure $failure) {
-                return response()->json(['code' => $failure->reason], $failure->reason === 'provider_rate_limit' ? 429 : 503);
+                return response()->json(['code' => $failure->reason], in_array($failure->reason, ['provider_rate_limit', 'provider_daily_limit'], true) ? 429 : 503);
             }
         }
 

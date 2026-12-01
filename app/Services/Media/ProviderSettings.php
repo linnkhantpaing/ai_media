@@ -192,11 +192,15 @@ class ProviderSettings
         do {
             $pages++;
             $response = null;
+            $limited = null;
             foreach (array_filter($configuration['credentials'], fn (array $key): bool => $key['enabled']) as $credential) {
                 $quotaKey = 'provider-cooldown:'.hash_hmac('sha256', $credential['secret'], (string) config('app.key'));
                 $wait = (int) Cache::get($quotaKey, 0) - now()->timestamp;
                 if ($wait > 0) {
-                    throw new MediaFailure('provider_rate_limit', true, $wait);
+                    $response = null;
+                    $limited = min($limited ?? PHP_INT_MAX, $wait);
+
+                    continue;
                 }
                 try {
                     $response = Http::connectTimeout(10)->timeout(min(60, $configuration['timeout']))
@@ -209,14 +213,18 @@ class ProviderSettings
                     continue;
                 }
                 if ($response->status() === 429) {
-                    $seconds = max(1, min(900, (int) $response->header('Retry-After') ?: 30));
-                    Cache::put($quotaKey, now()->timestamp + $seconds, $seconds);
-                    throw new MediaFailure('provider_rate_limit', true, $seconds);
+                    $limited = min($limited ?? PHP_INT_MAX, GeminiClient::cooldown($quotaKey, $response)->retryAfter ?? 30);
+                    $response = null;
+
+                    continue;
                 }
                 if (! $response->successful()) {
                     throw new MediaFailure('provider_unavailable');
                 }
                 break;
+            }
+            if (! $response && $limited !== null) {
+                throw new MediaFailure('provider_rate_limit', true, $limited);
             }
             if (! $response || ! $response->successful()) {
                 throw new MediaFailure('provider_authentication');

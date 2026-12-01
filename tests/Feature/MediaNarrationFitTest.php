@@ -269,6 +269,26 @@ class MediaNarrationFitTest extends TestCase
         $this->assertSame('provider_rate_limit', $data['errorCode']);
     }
 
+    public function test_a_preview_waits_through_google_limits_but_stops_after_three_other_failures(): void
+    {
+        $project = $this->project(1.2);
+        $preview = MediaPreview::factory()->create(['media_project_id' => $project->id, 'kind' => 'fit', 'status' => 'running', 'settings' => $project->settings, 'lines' => $project->lines]);
+        $service = \Mockery::mock(MediaPreviews::class);
+        $service->shouldReceive('process')->times(8)->andThrowExceptions([...array_fill(0, 5, new MediaFailure('provider_rate_limit', true, 30)), ...array_fill(0, 3, new MediaFailure('provider_unavailable', true))]);
+        $queue = \Mockery::mock(Job::class);
+        $queue->shouldReceive('attempts')->andReturn(9);
+        $queue->shouldReceive('release')->times(7);
+        foreach (range(1, 8) as $try) {
+            $job = new PrepareMediaPreview($preview->id);
+            $job->setJob($queue);
+            $job->handle($service);
+            if ($try === 5) {
+                $this->assertSame(['queued', 'provider_rate_limit', 0], [$preview->fresh()->status, $preview->fresh()->error_code, $preview->fresh()->result['failures']]);
+            }
+        }
+        $this->assertSame(['failed', 'provider_unavailable'], [$preview->fresh()->status, $preview->fresh()->error_code]);
+    }
+
     public function test_measured_clip_slots_keep_the_total_and_delivery_speed_without_unnecessary_ai_rewrites(): void
     {
         $project = $this->project(1.5);

@@ -9,6 +9,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Promises\LazyPromise;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -176,12 +177,17 @@ class GeminiClient
             if (! $this->settings->ready($configuration)) {
                 throw new MediaFailure('ai_key_missing');
             }
+            // A key that is cooling down (rate limited) is skipped; the next enabled key is tried.
+            // Only when every key is limited does the job wait, for the shortest remaining cooldown.
+            $limited = null;
             foreach (array_filter($configuration['credentials'], fn (array $key): bool => $key['enabled']) as $credential) {
                 $key = $credential['secret'];
                 $quotaKey = 'provider-cooldown:'.hash_hmac('sha256', $key, (string) config('app.key'));
                 $wait = (int) Cache::get($quotaKey, 0) - now()->timestamp;
                 if ($wait > 0) {
-                    throw new MediaFailure('provider_rate_limit', true, $wait);
+                    $limited = self::shorter($limited, new MediaFailure(Cache::has($quotaKey.':daily') ? 'provider_daily_limit' : 'provider_rate_limit', true, $wait));
+
+                    continue;
                 }
                 if ($check) {
                     $check();
@@ -242,16 +248,9 @@ class GeminiClient
                     ]);
                 }
                 if ($response->status() === 429) {
-                    $delay = $response->header('Retry-After');
-                    $seconds = is_numeric($delay) ? (int) $delay : max(0, (int) strtotime((string) $delay) - time());
-                    foreach ($response->json('error.details', []) as $detail) {
-                        if (is_string($detail['retryDelay'] ?? null) && preg_match('/^([0-9.]+)s$/', $detail['retryDelay'], $match)) {
-                            $seconds = max($seconds, (int) ceil((float) $match[1]));
-                        }
-                    }
-                    $seconds = min(900, max(1, $seconds ?: 30));
-                    Cache::put($quotaKey, now()->timestamp + $seconds, $seconds);
-                    throw new MediaFailure('provider_rate_limit', true, $seconds);
+                    $limited = self::shorter($limited, self::cooldown($quotaKey, $response));
+
+                    continue;
                 }
                 if (in_array($response->status(), [401, 403], true)) {
                     continue;
@@ -272,8 +271,43 @@ class GeminiClient
 
                 return;
             }
-            throw new MediaFailure('provider_authentication');
+            throw $limited ?? new MediaFailure('provider_authentication');
         });
+    }
+
+    /**
+     * Puts a key on cooldown after HTTP 429. A per-minute limit waits as long as Google asks
+     * (at most 15 minutes); a per-day limit waits until the daily quota resets at midnight
+     * Pacific time. Returns the failure the job waits on.
+     */
+    public static function cooldown(string $quotaKey, Response $response): MediaFailure
+    {
+        $delay = $response->header('Retry-After');
+        $seconds = is_numeric($delay) ? (int) $delay : max(0, (int) strtotime((string) $delay) - time());
+        $daily = false;
+        foreach ((array) $response->json('error.details', []) as $detail) {
+            if (is_string($detail['retryDelay'] ?? null) && preg_match('/^([0-9.]+)s$/', $detail['retryDelay'], $match)) {
+                $seconds = max($seconds, (int) ceil((float) $match[1]));
+            }
+            foreach ((array) ($detail['violations'] ?? []) as $violation) {
+                $name = strtolower(($violation['quotaId'] ?? '').' '.($violation['quotaMetric'] ?? ''));
+                $daily = $daily || str_contains($name, 'perday') || str_contains($name, 'per_day');
+            }
+        }
+        if ($daily) {
+            $seconds = (int) now('America/Los_Angeles')->addDay()->startOfDay()->diffInSeconds(now('America/Los_Angeles'), true) + 60;
+            Cache::put($quotaKey.':daily', true, $seconds);
+        } else {
+            $seconds = min(900, max(1, $seconds ?: 30));
+        }
+        Cache::put($quotaKey, now()->timestamp + $seconds, $seconds);
+
+        return new MediaFailure($daily ? 'provider_daily_limit' : 'provider_rate_limit', true, $seconds);
+    }
+
+    private static function shorter(?MediaFailure $current, MediaFailure $next): MediaFailure
+    {
+        return $current === null || ($next->retryAfter ?? PHP_INT_MAX) < ($current->retryAfter ?? PHP_INT_MAX) ? $next : $current;
     }
 
     private function contents(array $response): array

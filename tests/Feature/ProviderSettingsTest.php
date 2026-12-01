@@ -220,24 +220,52 @@ class ProviderSettingsTest extends TestCase
         $this->putJson('/admin/settings/providers', $invalid)->assertUnprocessable()->assertJsonValidationErrors('text_models');
     }
 
-    public function test_authentication_failure_uses_next_credential_but_rate_limits_do_not_rotate_keys_or_models(): void
+    public function test_a_failing_or_rate_limited_key_hands_over_to_the_next_and_the_job_waits_only_when_every_key_is_limited(): void
     {
         $draft = $this->draft();
         $draft['credentials'][] = ['id' => (string) Str::uuid(), 'label' => 'Secondary', 'secret' => 'secondary-private-key-5678', 'enabled' => true];
         $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/providers', $draft)->assertOk();
-        Http::fake(['*interactions' => Http::sequence()->push([], 403)->push($this->providerOutput(['text' => 'short']))->push(['error' => ['details' => [['retryDelay' => '55s']]]], 429)]);
+        Http::fake(['*interactions' => Http::sequence()
+            ->push([], 403)->push($this->providerOutput(['text' => 'short']))
+            ->push(['error' => ['details' => [['retryDelay' => '55s']]]], 429)
+            ->push(['error' => ['details' => [['retryDelay' => '20s']]]], 429)]);
         $this->assertSame('short', app(GeminiClient::class)->shorten('line', 2));
         Http::assertSent(fn ($request): bool => $request->hasHeader('x-goog-api-key', 'secondary-private-key-5678'));
-        foreach ([1, 2] as $attempt) {
-            try {
-                app(GeminiClient::class)->shorten('line', 2);
-                $this->fail('Rate limit was ignored.');
-            } catch (MediaFailure $failure) {
-                $this->assertSame('provider_rate_limit', $failure->reason);
-                $this->assertGreaterThanOrEqual(54, $failure->retryAfter);
-            }
+
+        // Both keys answer 429: the job waits for the key that frees up first.
+        try {
+            app(GeminiClient::class)->shorten('line', 2);
+            $this->fail('Rate limit was ignored.');
+        } catch (MediaFailure $failure) {
+            $this->assertSame(['provider_rate_limit', true], [$failure->reason, $failure->retryable]);
+            $this->assertEqualsWithDelta(20, $failure->retryAfter, 1);
         }
-        Http::assertSentCount(3);
+        // While both keys cool down, nothing is sent to Google.
+        try {
+            app(GeminiClient::class)->shorten('line', 2);
+            $this->fail('Cooldown was ignored.');
+        } catch (MediaFailure $failure) {
+            $this->assertSame('provider_rate_limit', $failure->reason);
+            $this->assertLessThanOrEqual(20, $failure->retryAfter);
+        }
+        Http::assertSentCount(4);
+    }
+
+    public function test_a_daily_quota_waits_until_the_pacific_midnight_reset(): void
+    {
+        $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/providers', $this->draft())->assertOk();
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-01 20:00:00', 'America/Los_Angeles'));
+        Http::fake(['*interactions' => Http::response(['error' => ['details' => [
+            ['@type' => 'type.googleapis.com/google.rpc.QuotaFailure', 'violations' => [['quotaMetric' => 'generativelanguage.googleapis.com/generate_requests_per_model_per_day', 'quotaId' => 'GenerateRequestsPerDayPerProjectPerModel']]],
+            ['@type' => 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay' => '30s'],
+        ]]], 429)]);
+        try {
+            app(GeminiClient::class)->shorten('line', 2);
+            $this->fail('Daily limit was ignored.');
+        } catch (MediaFailure $failure) {
+            $this->assertSame(['provider_daily_limit', true], [$failure->reason, $failure->retryable]);
+            $this->assertEqualsWithDelta(4 * 3600 + 60, $failure->retryAfter, 5);
+        }
     }
 
     public function test_draft_connection_tests_are_revision_specific_and_do_not_save_failed_keys(): void
