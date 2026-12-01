@@ -14,16 +14,18 @@ type Channel = { id: string; title: string; thumbnail: string | null; subscriber
 type Video = { source: 'youtube' | 'archive'; id: string; title: string; channel: string; channel_id: string; thumbnail: string | null; duration: number; views: number; likes: number; published_at: string | null; license: string; live: string | null; url: string };
 type Pick = Video & { tab: string; label?: string | null };
 type Hidden = { type: 'video' | 'channel'; id: string; title: string; reason?: string | null; by?: string | null; at?: string | null };
-type Settings = { revision: number; tabs: Record<string, Tab>; order: string[]; channels: Channel[]; picks: Pick[]; hidden: Hidden[]; key_set: boolean; key_hint: string | null; updated_at: string | null };
+type Imports = { hourly_max: number; gap_seconds: number; pause_after: number; pause_minutes: number; cache_days: number; cache_gb: number };
+type ImportStatus = { paused_until: string | null; downloads_this_hour: number; cache_files: number; cache_bytes: number; cache_hits: number };
+type Settings = { revision: number; tabs: Record<string, Tab>; order: string[]; channels: Channel[]; picks: Pick[]; hidden: Hidden[]; imports: Imports; key_set: boolean; key_hint: string | null; updated_at: string | null };
 type Usage = { quota: { used: number; limit: number; exhausted: boolean }; hit_rate: number | null; searches: Record<string, number>; sent: { key: string; title: string; count: number }[] };
-type Props = { settings: Settings; usage: Usage; options: { tabs: string[]; lengths: string[]; countries: string[] }; endpoints: { save: string; key: string; test: string; lookup: string } };
-type Section = 'tabs' | 'channels' | 'picks' | 'hidden' | 'usage';
+type Props = { settings: Settings; usage: Usage; imports: ImportStatus; options: { tabs: string[]; lengths: string[]; countries: string[] }; endpoints: { save: string; key: string; test: string; lookup: string; imports: string; resume: string } };
+type Section = 'tabs' | 'channels' | 'picks' | 'hidden' | 'downloads' | 'usage';
 
-const SECTIONS: { key: Section; icon: IconName }[] = [{ key: 'tabs', icon: 'layers' }, { key: 'channels', icon: 'youtube' }, { key: 'picks', icon: 'star' }, { key: 'hidden', icon: 'eye-off' }, { key: 'usage', icon: 'chart' }];
+const SECTIONS: { key: Section; icon: IconName }[] = [{ key: 'tabs', icon: 'layers' }, { key: 'channels', icon: 'youtube' }, { key: 'picks', icon: 'star' }, { key: 'hidden', icon: 'eye-off' }, { key: 'downloads', icon: 'download' }, { key: 'usage', icon: 'chart' }];
 const config = (s: Settings) => ({ tabs: s.tabs, order: s.order, channels: s.channels, picks: s.picks, hidden: s.hidden });
 const clock = (seconds: number) => { const s = Math.max(0, Math.round(seconds)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? h + 'h ' + m + 'm' : m + 'm'; };
 
-export default function AdminMediaLibrary({ settings: initial, usage: initialUsage, options, endpoints }: Props) {
+export default function AdminMediaLibrary({ settings: initial, usage: initialUsage, imports: initialImports, options, endpoints }: Props) {
     const { t, lang } = useLibraryAdminText();
     const { t: ct } = useLibraryMediaText();
     const toast = useToast();
@@ -116,6 +118,9 @@ export default function AdminMediaLibrary({ settings: initial, usage: initialUsa
             </li>)}</ul>}
         </Panel>}
 
+        {section === 'downloads' && <Panel hint={t('downloadsHint')}>
+            <Downloads saved={saved} status={initialImports} endpoints={endpoints} t={t} lang={lang} fail={fail} onSaved={(s) => setSaved((prev) => ({ ...prev, revision: s.revision, imports: s.imports }))} />
+        </Panel>}
         {section === 'usage' && <Panel hint={t('quotaHint')}>
             <div className="mla-usage">
                 <div className="mla-card"><h3><StudioIcon name="search" />{t('topSearches')}</h3>{Object.keys(usage.searches).length === 0 ? <Empty text={t('nothingYet')} /> : <ol className="mla-rank">{Object.entries(usage.searches).map(([q, n]) => <li key={q}><span>{q}</span><b>{t('times', { n })}</b></li>)}</ol>}</div>
@@ -130,6 +135,39 @@ type T = (key: string, vars?: Record<string, string | number>) => string;
 /** The app's dropdown with a small caption in front (same as other admin forms). */
 function Field({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
     return <div className="mla-field"><span>{label}</span><SelectField label={label} value={value} onChange={onChange} options={options} /></div>;
+}
+/** Link-import protection: hourly cap, spacing, auto-pause and the kept-video cache (YouTubeGuard). */
+function Downloads({ saved, status: initialStatus, endpoints, t, lang, fail, onSaved }: { saved: Settings; status: ImportStatus; endpoints: Props['endpoints']; t: T; lang: string; fail: (e: unknown) => void; onSaved: (s: Settings) => void }) {
+    const toast = useToast();
+    const [form, setForm] = useState<Imports>(saved.imports);
+    const [status, setStatus] = useState(initialStatus);
+    const [busy, setBusy] = useState(false);
+    const dirty = JSON.stringify(form) !== JSON.stringify(saved.imports);
+    const fields: { key: keyof Imports; max: number; unit: string }[] = [
+        { key: 'hourly_max', max: 10000, unit: t('perHour') }, { key: 'gap_seconds', max: 600, unit: t('seconds') },
+        { key: 'pause_after', max: 50, unit: t('inARow') }, { key: 'pause_minutes', max: 1440, unit: t('minutes') },
+        { key: 'cache_days', max: 90, unit: t('days') }, { key: 'cache_gb', max: 2000, unit: 'GB' },
+    ];
+    async function save() {
+        setBusy(true);
+        try { const res = await mediaApi<{ settings: Settings; imports: ImportStatus }>(endpoints.imports, 'PUT', { revision: saved.revision, ...form }); onSaved(res.settings); setForm(res.settings.imports); setStatus(res.imports); toast.success(t('saved')); } catch (error) { fail(error); } finally { setBusy(false); }
+    }
+    async function resume() {
+        setBusy(true);
+        try { const res = await mediaApi<{ imports: ImportStatus }>(endpoints.resume, 'POST', {}); setStatus(res.imports); toast.success(t('resumed')); } catch (error) { fail(error); } finally { setBusy(false); }
+    }
+    const gb = (bytes: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(bytes / 1073741824) + ' GB';
+    return <div className="mla-downloads">
+        <div className="mla-dl-status">
+            {status.paused_until ? <p className="is-paused"><StudioIcon name="alert" /><span><b>{t('dlPaused')}</b>{t('dlPausedUntil', { time: new Date(status.paused_until).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) })}</span><button type="button" className="media-button mla-btn" disabled={busy} onClick={() => void resume()}><StudioIcon name="play" />{t('resumeNow')}</button></p>
+                : <p className="is-ok"><StudioIcon name="check" /><span><b>{t('dlRunning')}</b>{t('dlThisHour', { n: status.downloads_this_hour })}</span></p>}
+            <p><StudioIcon name="archive" /><span><b>{t('dlCache', { n: status.cache_files })}</b>{gb(status.cache_bytes)} · {t('dlSaved', { n: status.cache_hits })}</span></p>
+        </div>
+        <div className="mla-dl-grid">{fields.map(({ key, max, unit }) => <label key={key} className="mla-dl-field"><span>{t('dl_' + key)}</span>
+            <div><input type="number" min={0} max={max} value={form[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: Math.max(0, Math.min(max, Math.round(Number(e.target.value) || 0))) }))} /><em>{unit}</em></div>
+            <small>{t('dl_' + key + '_hint')}</small></label>)}</div>
+        <div className="mla-dl-actions"><button type="button" className="media-button primary mla-btn" disabled={!dirty || busy} onClick={() => void save()}>{busy ? <StudioIcon name="loader" className="mla-spin" /> : <StudioIcon name="save" />}{t('save')}</button></div>
+    </div>;
 }
 function Panel({ hint, children }: { hint: string; children: ReactNode }) { return <div className="mla-panel"><p className="mla-hint"><StudioIcon name="info" />{hint}</p>{children}</div>; }
 function Empty({ text }: { text: string }) { return <p className="mla-empty">{text}</p>; }

@@ -258,10 +258,11 @@ class PlanWorkflowsTest extends TestCase
         $this->assertSame('source', MediaRenderer::capResolution(['quality' => 'source'], 720, ['width' => 640, 'height' => 360])['quality']);
         $this->assertSame('720p', MediaRenderer::capResolution(['quality' => '720p'], 1080, $hd)['quality']);
         $this->assertSame('source', MediaRenderer::capResolution(['quality' => 'source'], null, $hd)['quality']);
-        $response = $this->actingAs($this->admin, 'admin')->postJson('/admin/packages', $this->packagePayload(['max_resolution' => 720, 'preview_daily_limit' => 5]))->assertCreated();
+        $response = $this->actingAs($this->admin, 'admin')->postJson('/admin/packages', $this->packagePayload(['max_resolution' => 720, 'preview_daily_limit' => 5, 'youtube_daily_limit' => 3]))->assertCreated();
         $definition = Package::findOrFail($response->json('package.id'))->definition;
         $this->assertSame(720, $definition['max_resolution']);
         $this->assertSame(5, $definition['preview_daily_limit']);
+        $this->assertSame(3, $definition['youtube_daily_limit']);
         $this->postJson('/admin/packages', $this->packagePayload(['code' => 'PKG-R', 'name' => 'R', 'request_id' => (string) Str::uuid(), 'max_resolution' => 480]))
             ->assertUnprocessable()->assertJsonValidationErrors('max_resolution');
     }

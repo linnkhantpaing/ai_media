@@ -38,8 +38,9 @@ class YouTubeImports
             $policy = app(StorageSettings::class)->limits();
             $assignment = User::findOrFail($userId)->currentPackageAssignment;
             $reserve = (int) $policy['max_bytes'];
-            if ($assignment && ! StudioTesting::enabled()) {
-                $definition = $assignment->effectiveSnapshot()['definition'];
+            $definition = $assignment && ! StudioTesting::enabled() ? $assignment->effectiveSnapshot()['definition'] : null;
+            $policy['download_height'] = YouTubeGuard::height($definition);
+            if ($definition !== null) {
                 $reserve = min($reserve, (int) ($definition['max_upload_bytes'] ?? $reserve), max(0, (int) $definition['storage_bytes'] - app(UsageLedger::class)->allocatedStorage($userId)));
                 $policy['max_duration'] = min($policy['max_duration'], $definition['max_video_seconds']);
             }
@@ -54,6 +55,8 @@ class YouTubeImports
             if (disk_free_space($disk->path('')) < 2 * $reserve + 100 * 1024 * 1024) {
                 throw new MediaFailure('insufficient_storage');
             }
+            // Cache, plan daily limit, hourly cap and auto-pause (a kept video skips the limits).
+            app(YouTubeGuard::class)->admit($userId, $url, $policy['download_height'], $definition);
             $id = (string) Str::uuid();
             $project = new MediaProject;
             $project->forceFill([

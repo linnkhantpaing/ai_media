@@ -17,9 +17,17 @@ class YouTubeDownloader
         return is_file((string) config('media.ytdlp')) && $this->node() !== null && $this->runtime->available();
     }
 
-    public function inspect(string $url, string $directory, callable $cancelled): array
+    /** Best MP4 up to the plan's height (720p plans never download 1080p). */
+    private static function format(int $height): string
     {
-        $output = $this->execute([...$this->base($url), '--format', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]', '--format-sort', 'vcodec:h264,acodec:aac', '--skip-download', '--dump-single-json', '--', $this->url($url)], $directory, $cancelled, timeout: 120);
+        $h = $height === 720 ? 720 : 1080;
+
+        return 'bv*[height<='.$h.'][ext=mp4]+ba[ext=m4a]/b[height<='.$h.'][ext=mp4]/bv*[height<='.$h.']+ba/b[height<='.$h.']';
+    }
+
+    public function inspect(string $url, string $directory, callable $cancelled, int $height = 1080): array
+    {
+        $output = $this->execute([...$this->base($url), '--format', self::format($height), '--format-sort', 'vcodec:h264,acodec:aac', '--skip-download', '--dump-single-json', '--', $this->url($url)], $directory, $cancelled, timeout: 120);
         try {
             $info = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
@@ -45,7 +53,7 @@ class YouTubeDownloader
         return ['title' => mb_substr((string) ($info['title'] ?? 'Video'), 0, 250), 'duration' => $duration, 'parts' => max(1, count($info['requested_formats'] ?? []))];
     }
 
-    public function download(string $url, string $directory, callable $progress, callable $cancelled, int $parts = 1): string
+    public function download(string $url, string $directory, callable $progress, callable $cancelled, int $parts = 1, int $height = 1080): string
     {
         $downloads = [];
         $fractions = [];
@@ -55,7 +63,7 @@ class YouTubeDownloader
             '--progress-template', 'download:{"stage":"download","file":%(progress.filename)j,"bytes":%(progress.downloaded_bytes)j,"total":%(progress.total_bytes)j,"estimate":%(progress.total_bytes_estimate)j,"status":%(progress.status)j}',
             '--max-filesize', (string) app(StorageSettings::class)->limits()['max_bytes'],
             '--match-filters', '!is_live & duration <= '.app(StorageSettings::class)->limits()['max_duration'],
-            '--format', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]',
+            '--format', self::format($height),
             '--format-sort', 'vcodec:h264,acodec:aac', '--merge-output-format', 'mp4', '--remux-video', 'mp4',
             '--output', 'download.%(ext)s', '--', $this->url($url),
         ], $directory, $cancelled, function (array $event) use ($progress, $parts, &$downloads, &$fractions, &$lastPercent): void {
@@ -156,6 +164,10 @@ class YouTubeDownloader
             }
         }
         if (! $process->isSuccessful()) {
+            // YouTube asking the server to sign in / prove it is not a bot means it is limiting this server.
+            if (preg_match("/confirm you.?re not a bot|sign in to confirm|HTTP Error 429|Too Many Requests/i", $process->getErrorOutput().$process->getOutput())) {
+                throw new MediaFailure('youtube_blocked');
+            }
             throw new MediaFailure('youtube_unavailable');
         }
 

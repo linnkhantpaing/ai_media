@@ -48,7 +48,7 @@ class AdminNotifications
         return ['customer_id' => $user?->id, 'customer_name' => $user ? mb_substr($user->name, 0, 120) : null, 'customer_email' => $user?->email];
     }
 
-    private function resolve(string $key): void
+    public function resolve(string $key): void
     {
         AdminNotice::where('dedupe_key', $key)->whereIn('issue', ['attention', 'info'])->update(['issue' => 'resolved', 'resolved_at' => now(), 'updated_at' => now()]);
     }
@@ -380,7 +380,8 @@ class AdminNotifications
             'audit' => $record ? route('admin.audit.index', ['q' => $row->reference], absolute: false) : null,
             'support' => DB::table('support_conversations')->where('id', $row->target_id)->exists() ? route('admin.support.index', ['conversation' => $row->target_id], absolute: false) : null,
             'workers' => route('admin.jobs.workers', absolute: false), 'schedules' => route('admin.schedules.index', absolute: false), 'providers' => route('admin.settings.providers', absolute: false),
-            'storage' => route('admin.settings.storage', absolute: false), 'general' => route('admin.settings.general', absolute: false), default => null,
+            'storage' => route('admin.settings.storage', absolute: false), 'general' => route('admin.settings.general', absolute: false),
+            'library' => route('admin.library.index', absolute: false), default => null,
         };
         $result['related_url'] = $url;
         $result['target_type'] = $row->target_type;
