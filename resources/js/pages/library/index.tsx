@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import AppLayout from '@/layouts/app-layout';
 import { StudioIcon, type IconName } from '@/components/studio-icon';
+import { ActionTooltip } from '@/components/action-tooltip';
 import { MediaDialog, SelectField } from '@/components/media-workflow';
 import { mediaApi, MediaApiError } from '@/lib/media-api';
 import { useLibraryMediaText } from '@/lib/media-library-i18n';
@@ -65,8 +66,11 @@ export default function MediaLibraryPage(props: Props) {
     const { plan, tabs, tabDefaults, youtubeReady, endpoints } = props;
     const { t, lang } = useLibraryMediaText();
     const toast = useToast();
-    const initialTab = (() => { if (typeof window === 'undefined') return tabs[0]; const v = new URLSearchParams(window.location.search).get('tab') || ''; return tabs.includes(v) ? v : !youtubeReady && tabs.includes('free') ? 'trending' : tabs[0]; })();
+    const initialTab = (() => { if (typeof window === 'undefined') return tabs[0]; const v = new URLSearchParams(window.location.search).get('tab') || ''; return tabs.includes(v) ? v : !youtubeReady && tabs.includes('free') ? 'free' : tabs[0]; })();
     const [tab, setTab] = useState(initialTab);
+    // Saved opens from the header, so the tab row only lists what to browse.
+    const navTabs = tabs.filter((key) => key !== 'saved' && key !== 'trending');
+    const home = youtubeReady ? navTabs[0] ?? 'free' : 'free';
     const [filters, setFilters] = useState<Filters>(() => blank(initialTab, tabDefaults));
     const [draft, setDraft] = useState('');
     const [feed, setFeed] = useState<Feed | null>(null);
@@ -164,7 +168,7 @@ export default function MediaLibraryPage(props: Props) {
         const target = linkTarget(q);
         if (target) { setDrawer(target); setDraft(''); return; }
         if (q) { const list = [q, ...recent.filter((r) => r.toLowerCase() !== q.toLowerCase())].slice(0, 6); setRecent(list); writeRecent(list); }
-        if (tab === 'saved' && q) { setTab(youtubeReady ? 'trending' : 'free'); setFilters({ ...blank(youtubeReady ? 'trending' : 'free', tabDefaults), q }); return; }
+        if (tab === 'saved' && q) { setTab(home); setFilters({ ...blank(home, tabDefaults), q }); return; }
         patch({ q });
     }
     function clearFilters() { setFilters({ ...blank(tab, tabDefaults), q: filters.q }); }
@@ -195,13 +199,13 @@ export default function MediaLibraryPage(props: Props) {
         } catch { toast.error(t('error')); }
     }
 
+    const openStatus = (status: Status) => { if (tab !== 'saved') { setTab('saved'); setDraft(''); setSheet(false); setItems([]); setFeed(null); setFilters({ ...blank('saved', tabDefaults), status }); } else patch({ status }); };
     const youtubeTab = tab !== 'free' && tab !== 'saved';
     const notReady = youtubeTab && (!youtubeReady || feed?.not_ready) && filters.source !== 'archive';
     const shown = filters.fits ? items.filter((i) => fitsAny(plan, i.duration)) : items;
     const hot = !filters.q && feed?.hot?.length ? feed.hot : [];
     const picks = feed?.picks ?? [];
     const filterCount = tab === 'saved' ? 0 : [filters.genre, filters.decade, filters.uploaded !== 'any', filters.free, filters.fits, filters.length !== (tabDefaults[tab]?.length ?? 'any') && tab !== 'free', filters.country !== (tabDefaults[tab]?.country ?? 'world') && tab !== 'free'].filter(Boolean).length;
-    const bestMinutes = plan.testing ? null : WORKFLOWS.reduce<number | null>((best, wf) => { const r = plan.workflows[wf]; if (r.access !== 'included' || r.available === null) return best; return Math.max(best ?? 0, r.available); }, null);
     const heading = filters.q ? t('resultsFor', { q: filters.q }) : tab === 'saved' ? t('tab_saved') : t('popular');
 
     const card = (item: Item, index: number) => <Card key={item.source + item.id} item={item} plan={plan} t={t} nf={nf} lang={lang}
@@ -210,10 +214,12 @@ export default function MediaLibraryPage(props: Props) {
 
     return <AppLayout frame="mediaLibrary"><Head title={t('title')} /><section className="ml" aria-busy={loading}>
         <header className="ml-head">
-            <div className="ml-title"><span className="ml-title-icon"><StudioIcon name="library" /></span><div><h1>{t('title')}</h1><p>{t('subtitle')}</p></div></div>
+            <div className="ml-title"><span className="ml-title-icon"><StudioIcon name="library" /></span><div><h1>{t('title')}</h1>{tab === 'free' ? <p className="ml-free-note"><StudioIcon name="landmark" />{t('freeBanner')}</p> : <p>{t('subtitle')}</p>}</div></div>
             <div className="ml-head-actions">
-                <button type="button" className={'media-button ml-btn ml-saved-btn' + (tab === 'saved' ? ' is-on' : '')} onClick={() => switchTab('saved')}><StudioIcon name="bookmark" /><span>{t('saved')}</span>{counts.all > 0 && <b>{counts.all}</b>}</button>
-                <Link href={endpoints.billing} className="media-button ml-btn ml-credit"><StudioIcon name="clock" /><span>{plan.testing ? '∞' : bestMinutes === null ? (plan.active ? '∞' : '0') : minutes(bestMinutes).toLocaleString(lang)}</span><small>min</small></Link>
+                {(['todo', 'progress'] as const).map((s) => counts[s] > 0 && <ActionTooltip key={s} heading={t(s === 'todo' ? 'todoWaiting' : 'progressWaiting', { n: counts[s] })} label={t(s === 'todo' ? 'todoWaitingHint' : 'progressWaitingHint')}>
+                    <button type="button" className={'ml-queue is-' + s + (tab === 'saved' && filters.status === s ? ' is-on' : '')} onClick={() => openStatus(s)}><i aria-hidden="true" /><span>{t('st_' + s)}</span><b>{counts[s]}</b></button>
+                </ActionTooltip>)}
+                <button type="button" className={'media-button ml-btn ml-saved-btn' + (tab === 'saved' ? ' is-on' : '')} onClick={() => switchTab(tab === 'saved' ? home : 'saved')}><StudioIcon name="bookmark" /><span>{t('saved')}</span>{counts.all > 0 && <b>{counts.all}</b>}</button>
             </div>
         </header>
 
@@ -234,18 +240,22 @@ export default function MediaLibraryPage(props: Props) {
         </form>
 
         <nav className="ml-tabs" aria-label={t('title')}>
-            {tabs.map((key) => <button type="button" key={key} className={'ml-tab' + (key === tab ? ' is-on' : '')} aria-current={key === tab ? 'page' : undefined} onClick={() => switchTab(key)}>
-                <StudioIcon name={TAB_ICON[key] ?? 'folder'} /><span>{t('tab_' + key)}</span>{key === 'saved' && counts.all > 0 && <b>{counts.all}</b>}
+            {navTabs.map((key) => <button type="button" key={key} className={'ml-tab' + (key === tab ? ' is-on' : '')} aria-current={key === tab ? 'page' : undefined} onClick={() => switchTab(key)}>
+                <StudioIcon name={TAB_ICON[key] ?? 'folder'} /><span>{t('tab_' + key)}</span>
             </button>)}
         </nav>
 
         {props.limited || feed?.limited ? <div className="ml-note is-amber"><StudioIcon name="hourglass" /><span>{t('limited')}</span></div> : null}
 
-        {tab === 'free' && <div className="ml-free-banner"><span className="ml-free-icon"><StudioIcon name="landmark" /></span><p>{t('freeBanner')}</p></div>}
-
         {tab === 'saved' ? <div className="ml-filterbar">
             <div className="ml-segment" role="group">{(['all', 'todo', 'progress', 'done'] as const).map((s) => <button type="button" key={s} className={filters.status === s ? 'is-on' : ''} onClick={() => patch({ status: s })}>{t('st_' + s)}<b>{counts[s]}</b></button>)}</div>
             <Select icon="sort" label={t('sort')} value={filters.sort} onChange={(v) => patch({ sort: v })} options={['newest', 'title', 'length'].map((v) => ({ value: v, label: t(v === 'newest' ? 's_newest' : v === 'title' ? 's_title' : 's_length') }))} />
+            {selected.length > 0 && <div className="ml-picked" role="group" aria-label={t('selectedCount', { n: selected.length })}>
+                <span className="ml-picked-count"><StudioIcon name="check" />{selected.length}</span>
+                {(['todo', 'progress', 'done'] as const).map((s) => <button type="button" key={s} className={'is-' + s} onClick={() => void bulk(s)}><i aria-hidden="true" />{t('st_' + s)}</button>)}
+                <button type="button" className="is-icon is-danger" aria-label={t('remove')} title={t('remove')} onClick={() => void bulk('remove')}><StudioIcon name="trash" /></button>
+                <button type="button" className="is-icon" aria-label={t('close')} title={t('close')} onClick={() => setSelected([])}><StudioIcon name="close" /></button>
+            </div>}
         </div> : !notReady && <>
             <div className="ml-filter-toggle"><button type="button" className="media-button ml-btn" onClick={() => setSheet(true)}><StudioIcon name="filter" />{t('filters')}{filterCount > 0 && <b>{filterCount}</b>}</button>
                 {filterCount > 0 && <button type="button" className="ml-link" onClick={clearFilters}>{t('clearFilters')}</button>}</div>
@@ -285,21 +295,18 @@ export default function MediaLibraryPage(props: Props) {
                             <span className="ml-pick-text"><strong>{item.title}</strong><small>{item.channel}{item.duration ? ' · ' + clock(item.duration) : ''}</small></span>
                         </button>)}</div>
                     </section>}
-                    {tab === 'saved' && selected.length > 0 && <div className="ml-bulk"><strong>{t('selectedCount', { n: selected.length })}</strong>
-                        <span>{t('markAs')}</span>{(['todo', 'progress', 'done'] as const).map((s) => <button type="button" key={s} onClick={() => void bulk(s)}>{t('st_' + s)}</button>)}
-                        <button type="button" className="is-danger" onClick={() => void bulk('remove')}><StudioIcon name="trash" />{t('remove')}</button>
-                        <button type="button" className="ml-bulk-x" aria-label={t('close')} onClick={() => setSelected([])}><StudioIcon name="close" /></button></div>}
                     <div className="ml-section-head ml-grid-head"><h2>{heading}</h2>{!loading && shown.length > 0 && <span>{t('showing', { count: shown.length })}</span>}</div>
                     {loading ? <div className="ml-grid">{Array.from({ length: 8 }, (_, i) => <div className="ml-card is-skeleton" key={i}><div className="ml-thumb" /><div className="ml-body"><i /><i /><i /></div></div>)}</div>
-                        : shown.length === 0 ? (tab === 'saved' ? <State icon="bookmark" title={t('nothingHere')} text={t('savedEmpty')} action={<button type="button" className="media-button primary ml-btn" onClick={() => switchTab(youtubeReady ? 'trending' : 'free')}><StudioIcon name="flame" />{youtubeReady ? t('browseTrending') : t('openFree')}</button>} />
+                        : shown.length === 0 ? (tab === 'saved' ? <State icon="bookmark" title={t('nothingHere')} text={t('savedEmpty')} action={<button type="button" className="media-button primary ml-btn" onClick={() => switchTab(home)}><StudioIcon name="search" />{t('browseLibrary')}</button>} />
                             : <State icon="search" title={filters.q ? t('noResults', { q: filters.q }) : t('nothingHere')} text={t('noResultsHint')} action={filterCount > 0 ? <button type="button" className="media-button primary ml-btn" onClick={clearFilters}><StudioIcon name="filter-clear" />{t('clearFilters')}</button> : tab === 'trending' && filters.country !== 'world' ? <button type="button" className="media-button primary ml-btn" onClick={() => patch({ country: 'world' })}><StudioIcon name="globe" />{t('tryWorld')}</button> : null} />)
-                            : <div className="ml-grid">{shown.map(card)}{more && Array.from({ length: 4 }, (_, i) => <div className="ml-card is-skeleton" key={'m' + i}><div className="ml-thumb" /><div className="ml-body"><i /><i /></div></div>)}</div>}
+                            : <div className="ml-grid">{shown.map(card)}</div>}
+                    {more && <div className="ml-loading-more" role="status"><span className="ml-spinner" aria-hidden="true" />{t('loading')}<span className="ml-dots" aria-hidden="true"><i /><i /><i /></span></div>}
                     <div ref={sentinel} className="ml-sentinel" />
                     {!loading && feed?.next && !more && <div className="ml-more"><button type="button" className="media-button ml-btn" onClick={() => void load(feed.next!)}>{t('loadMore')}</button></div>}
                     {!loading && !feed?.next && shown.length > 0 && <p className="ml-end">{t('endOfList')}</p>}
                 </>}
 
-        <footer className="ml-foot"><StudioIcon name="info" />{t('footer')}</footer>
+        {!more && <footer className="ml-foot"><StudioIcon name="info" />{t('footer')}</footer>}
 
         {drawer && <Drawer key={drawer.source + drawer.id} target={drawer} plan={plan} endpoints={endpoints} t={t} nf={nf} lang={lang}
             related={[...(feed?.hot ?? []), ...items].filter((i) => !(i.source === drawer.source && i.id === drawer.id)).slice(0, 6)}
@@ -384,7 +391,7 @@ function Card({ item, plan, t, nf, onOpen, onSend, onSave, selectable, selected,
             <Badges item={item} t={t} />
             {item.duration > 0 && <span className="ml-duration">{clock(item.duration)}</span>}
             <span className="ml-hover" onClick={(e) => e.stopPropagation()}>
-                <button type="button" onClick={onOpen}><StudioIcon name="play" />{t('preview')}</button>
+                <button type="button" className="is-preview" onClick={onOpen} aria-label={t('preview')} title={t('preview')}><StudioIcon name="play" /></button>
                 <button type="button" className="is-send" onClick={onSend} disabled={!!item.live}><StudioIcon name="send-to" />{t('send')}</button>
             </span>
         </div>

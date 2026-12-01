@@ -76,7 +76,7 @@ class MediaLibraryTest extends TestCase
     {
         $user = $this->customer();
         $this->actingAs($user)->get('/library')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('library/index')
-            ->where('youtubeReady', false)->where('tabs.0', 'trending')->where('plan.workflows.subtitles.access', 'included')->where('plan.workflows.movie.access', 'locked')
+            ->where('youtubeReady', false)->where('tabs', fn ($list) => ! in_array('trending', collect($list)->all(), true))->where('plan.workflows.subtitles.access', 'included')->where('plan.workflows.movie.access', 'locked')
             ->where('savedCounts.all', 0)->has('endpoints.send'));
         $this->get('/library/feed?tab=movies')->assertOk()->assertJsonPath('not_ready', true);
     }
@@ -190,7 +190,7 @@ class MediaLibraryTest extends TestCase
             return $config;
         }, 'settings_tabs');
         $this->actingAs($this->customer())->get('/library')->assertInertia(fn (AssertableInertia $page) => $page->where('youtubeReady', true)->where('pickTabs.0', 'free')
-            ->where('tabs', fn ($list) => ! in_array('football', collect($list)->all(), true) && collect($list)->first() === 'trending'));
+            ->where('tabs', fn ($list) => ! in_array('football', collect($list)->all(), true) && collect($list)->first() === 'movies'));
         $this->fakeArchive();
         $this->getJson('/library/feed?tab=free')->assertOk()->assertJsonPath('picks.0.id', 'his_girl_friday')->assertJsonPath('picks.0.label', 'Classic');
     }

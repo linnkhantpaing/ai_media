@@ -323,3 +323,114 @@ body.ml-lock{overflow:hidden}
 }
 @keyframes ml-up{from{transform:translateY(30px);opacity:.4}}
 @media (prefers-reduced-motion:reduce){.ml-card,.ml-drawer,.ml-drawer-backdrop{animation:none}.ml-card:hover,.ml-card:hover .ml-thumb img,.ml-hot-card:hover img{transform:none}}
+
+/* ── Round 4: borderless 3D controls, compact sizes, denser grid ─────────────────────── */
+/* Every box/button: no border, raised with a soft 3D shadow; "on" sinks into the brand tint */
+.ml .media-button.ml-btn,.ml-tab,.ml-toggle,.ml-chips button,.ml-segment,.ml-rail-nav button,.ml-search-box,.ml-select .media-select-trigger,.ml-source .media-select-trigger{border:0!important;background:var(--ml-face);box-shadow:var(--ml-raise)}
+.ml .media-button.ml-btn.is-on,.ml-tab.is-on,.ml-toggle.is-on,.ml-chips button.is-on{background:var(--ml-face-on);box-shadow:var(--ml-raise-on);color:var(--primary)}
+.ml .media-button.ml-btn.primary{background:linear-gradient(135deg,var(--primary-hover,var(--primary)),var(--accent,var(--primary)));color:var(--text-inverse);box-shadow:0 6px 16px color-mix(in srgb,var(--primary) 35%,transparent),inset 0 1px 0 #ffffff40}
+.ml .media-button.ml-btn{min-height:30px;padding:5px 11px;gap:6px;font-size:10.5px;border-radius:9px}
+.ml .media-button.ml-btn svg{width:13px;height:13px}
+.ml-head{margin-bottom:10px}
+.ml-title-icon{width:36px;height:36px;border:0;border-radius:11px;box-shadow:var(--ml-raise)}
+.ml-title-icon svg{width:18px;height:18px}
+.ml-title h1{font-size:17px}
+.ml-free-note{display:flex;align-items:center;gap:5px;color:#E8B66A!important}
+.ml-free-note svg{width:13px;height:13px}
+/* Search: slimmer, pill-shaped Search button like New Project */
+.ml-search{gap:7px;margin-bottom:10px}
+.ml-search-box{height:36px;padding:0 4px 0 11px;border-radius:999px;background:var(--input)}
+.ml-search-box:focus-within{box-shadow:var(--ml-raise),0 0 0 3px var(--focus)}
+.ml-search-box input,.ml-search-box input:focus{font-size:11.5px}
+.ml-search-box>svg{width:15px;height:15px}
+.ml-search-box kbd{width:20px;height:20px;border:0;background:color-mix(in srgb,var(--text) 7%,transparent)}
+.ml-source{width:128px}
+.ml-source .media-select-trigger{min-height:28px;padding:3px 10px;border-radius:999px;font-size:10.5px}
+.ml .ml-search-go{min-height:36px;padding:6px 16px;border-radius:999px;font-size:11px}
+.ml .ml-search-go svg{width:14px;height:14px}
+/* Tabs, filters, chips */
+.ml-tabs{gap:6px;margin-bottom:9px;padding:3px 2px 6px}
+.ml-tab{height:30px;padding:0 11px;gap:6px;border-radius:9px;font-size:10.5px}
+.ml-tab svg{width:13px;height:13px}
+.ml-filterbar{gap:7px;margin-bottom:12px}
+.ml-select{width:150px}
+.ml-select .media-select-trigger{min-height:30px;padding:4px 9px 4px 29px;border-radius:9px;font-size:10.5px}
+.ml-select>svg{left:10px;width:13px;height:13px}
+.ml-toggle{height:30px;padding:0 11px;border-radius:9px;font-size:10.5px}
+.ml-chips{gap:5px;padding:2px 2px 6px}
+.ml-chips button{height:24px;padding:0 10px;font-size:10px}
+.ml-segment{padding:3px;border-radius:10px}
+.ml-segment button{height:26px;padding:0 10px;border:0;font-size:10.5px}
+.ml-segment button.is-on{background:var(--ml-face-on);box-shadow:var(--ml-raise-on);color:var(--primary)}
+.ml-rail-nav button{width:26px;height:26px;border-radius:999px}
+/* Denser cards: about 6 per row on a wide screen */
+.ml-section-head{margin:2px 0 7px}
+.ml-section-head h2{font-size:13px}
+.ml-grid{grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:11px}
+.ml-hot-row{grid-auto-columns:minmax(190px,calc((100% - 50px)/6))}
+.ml-pick-row{grid-auto-columns:minmax(220px,calc((100% - 30px)/4))}
+.ml-hot-thumb{border-radius:11px}
+.ml-hot-thumb>b{padding:14px 10px 5px 7px;font-size:22px}
+.ml-hot-text strong{font-size:11px}
+.ml-hot-text small{font-size:9.5px}
+.ml-card{border-radius:12px}
+.ml-body{gap:2px;padding:7px 9px 8px}
+.ml-body h3{font-size:11px;line-height:1.35}
+.ml-channel,.ml-meta{font-size:9.5px}
+.ml-card-foot{padding-top:4px;font-size:9.5px}
+.ml-duration{right:5px;bottom:5px;padding:1px 5px;font-size:9px}
+.ml-bookmark{top:5px;right:5px;width:26px;height:26px;border-radius:999px}
+.ml-badges{left:5px;top:5px}
+.ml-badges em{font-size:8.5px;padding:1px 5px}
+/* Hover actions: black Preview + yellow Send, both pill-shaped */
+.ml-hover{gap:6px;background:linear-gradient(180deg,#0000 20%,#000b)}
+.ml-hover button{height:27px;padding:0 11px;border-radius:999px;font-size:10px;color:#fff;background:#0B0B10e8;backdrop-filter:none;box-shadow:0 4px 12px #0008,inset 0 1px 0 #ffffff1c}
+.ml-hover button:hover{background:#000}
+.ml-hover button.is-send{color:#141006;background:#FFD400;box-shadow:0 4px 14px #FFD40055,inset 0 1px 0 #ffffffa0}
+.ml-hover button.is-send:hover{background:#FFE040}
+.ml-hover svg{width:12px;height:12px}
+/* To do / In progress reminders in the header */
+.ml-queue{position:relative;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 9px;border:0;border-radius:999px;font-size:10.5px;font-weight:750;color:var(--text);background:var(--ml-face);box-shadow:var(--ml-raise);cursor:pointer;transition:transform .15s,box-shadow .15s}
+.ml-queue:hover{transform:translateY(-1px)}
+.ml-queue i{width:8px;height:8px;border-radius:50%;background:var(--q)}
+.ml-queue.is-todo{--q:#FFB547}
+.ml-queue.is-progress{--q:#5AA9FF}
+.ml-queue.is-todo i{animation:ml-ping 1.8s ease-out infinite}
+.ml-queue b{min-width:18px;padding:0 5px;border-radius:9px;font-size:10px;line-height:18px;text-align:center;color:#141006;background:var(--q)}
+.ml-queue.is-on{background:var(--ml-face-on);box-shadow:var(--ml-raise-on)}
+@keyframes ml-ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--q) 60%,transparent)}80%,100%{box-shadow:0 0 0 7px transparent}}
+/* Selected saved videos: inline actions next to the filters, no bar */
+.ml-picked{display:inline-flex;align-items:center;gap:5px;margin-left:auto;animation:ml-rise .2s ease-out}
+.ml-picked-count{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:999px;font-size:10.5px;font-weight:800;color:var(--text-inverse);background:var(--primary)}
+.ml-picked-count svg{width:12px;height:12px}
+.ml-picked button{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border:0;border-radius:999px;font-size:10px;font-weight:750;color:var(--text);background:var(--ml-face);box-shadow:var(--ml-raise);cursor:pointer;transition:transform .15s}
+.ml-picked button:hover{transform:translateY(-1px)}
+.ml-picked button i{width:7px;height:7px;border-radius:50%}
+.ml-picked .is-todo i{background:#FFB547}
+.ml-picked .is-progress i{background:#5AA9FF}
+.ml-picked .is-done i{background:var(--mint)}
+.ml-picked .is-icon{width:26px;padding:0;justify-content:center}
+.ml-picked .is-icon svg{width:13px;height:13px}
+.ml-picked .is-danger{color:var(--ml-bad,var(--error))}
+.ml-check span{border-radius:999px}
+/* Loading more */
+.ml-loading-more{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px 0 4px;color:var(--text-secondary);font-size:11px;font-weight:700}
+.ml-spinner{width:16px;height:16px;border-radius:50%;border:2px solid color-mix(in srgb,var(--primary) 22%,transparent);border-top-color:var(--primary);animation:ml-spin .8s linear infinite}
+.ml-dots{display:inline-flex;gap:3px;margin-left:-4px;padding-top:5px}
+.ml-dots i{width:3px;height:3px;border-radius:50%;background:currentColor;animation:ml-dot 1.2s ease-in-out infinite}
+.ml-dots i:nth-child(2){animation-delay:.2s}
+.ml-dots i:nth-child(3){animation-delay:.4s}
+@keyframes ml-dot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+@media (max-width:720px){
+    .ml-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .ml-hot-row{grid-auto-columns:60%}
+    .ml-pick-row{grid-auto-columns:78%}
+    .ml-head-actions{flex-wrap:wrap;justify-content:flex-end;gap:6px}
+    .ml-queue span{display:none}
+    .ml .ml-search-go{width:36px;min-width:36px;padding:0}
+    .ml-picked{flex-wrap:wrap;margin-left:0;width:100%}
+}
+@media (prefers-reduced-motion:reduce){.ml-queue.is-todo i,.ml-spinner,.ml-dots i{animation:none}}
+.ml-select .media-select-trigger strong,.ml-source .media-select-trigger strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ml-hover button{white-space:nowrap}
+.ml-hover button.is-preview{width:27px;padding:0;justify-content:center}

@@ -27,7 +27,7 @@ class LibraryController extends Controller
         return Inertia::render('library/index', [
             'frame' => 'mediaLibrary',
             'plan' => $library->plan($request->user()),
-            'tabs' => ['trending', ...array_values(array_filter($config['order'], fn ($key) => $config['tabs'][$key]['enabled'])), 'free', 'saved'],
+            'tabs' => [...array_values(array_filter($config['order'], fn ($key) => $config['tabs'][$key]['enabled'])), 'free', 'saved'],
             'tabDefaults' => array_map(fn ($tab) => ['length' => $tab['length'], 'country' => $tab['country']], $config['tabs']),
             'pickTabs' => array_values(array_unique(array_column($config['picks'], 'tab'))),
             'youtubeReady' => $catalog->youtubeReady(), 'limited' => $catalog->quotaToday()['exhausted'],
