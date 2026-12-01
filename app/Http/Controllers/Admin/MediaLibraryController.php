@@ -7,6 +7,7 @@ use App\Services\Library\LibraryCatalog;
 use App\Services\Library\LibrarySettings;
 use App\Services\Library\LibraryUnavailable;
 use App\Services\Library\MediaLibrary;
+use App\Services\Media\YouTubeGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -19,10 +20,10 @@ class MediaLibraryController extends Controller
 {
     public function index(LibrarySettings $settings, LibraryCatalog $catalog): Response
     {
-        return Inertia::render('admin/media-library', ['settings' => $settings->current(), 'usage' => $this->usage($catalog),
+        return Inertia::render('admin/media-library', ['settings' => $settings->current(), 'usage' => $this->usage($catalog), 'imports' => app(YouTubeGuard::class)->status(),
             'options' => ['tabs' => LibrarySettings::TABS, 'lengths' => LibrarySettings::LENGTHS, 'countries' => LibrarySettings::COUNTRIES],
             'endpoints' => ['save' => route('admin.library.save', absolute: false), 'key' => route('admin.library.key', absolute: false), 'test' => route('admin.library.test', absolute: false),
-                'lookup' => route('admin.library.lookup', absolute: false)]]);
+                'lookup' => route('admin.library.lookup', absolute: false), 'imports' => route('admin.library.imports', absolute: false), 'resume' => route('admin.library.resume', absolute: false)]]);
     }
 
     /** Saves tabs, order, channels, picks and hidden items as one version. */
@@ -47,11 +48,33 @@ class MediaLibraryController extends Controller
             'hidden.*.title' => ['required', 'string', 'max:300'], 'hidden.*.reason' => ['nullable', 'string', 'max:200'], 'hidden.*.by' => ['nullable', 'string', 'max:120'], 'hidden.*.at' => ['nullable', 'string', 'max:40'],
             'action' => ['nullable', 'string', 'max:30'],
         ]);
-        $current = $settings->update($request->user('admin'), (int) $data['revision'], fn () => array_intersect_key($data, array_flip(['tabs', 'order', 'channels', 'picks', 'hidden'])),
+        $current = $settings->update($request->user('admin'), (int) $data['revision'], fn (array $config) => [...$config, ...array_intersect_key($data, array_flip(['tabs', 'order', 'channels', 'picks', 'hidden']))],
             'settings_'.preg_replace('/[^a-z_]/', '', (string) ($data['action'] ?? 'saved')));
         Cache::forget('library:channels');
 
         return response()->json(['settings' => $current]);
+    }
+
+    /** Link-import protection: hourly cap, spacing, auto-pause and the imported video cache. */
+    public function imports(Request $request, LibrarySettings $settings): JsonResponse
+    {
+        $data = $request->validate(['revision' => ['required', 'integer', 'min:0'],
+            'hourly_max' => ['required', 'integer', 'between:0,10000'], 'gap_seconds' => ['required', 'integer', 'between:0,600'],
+            'pause_after' => ['required', 'integer', 'between:0,50'], 'pause_minutes' => ['required', 'integer', 'between:1,1440'],
+            'cache_days' => ['required', 'integer', 'between:0,90'], 'cache_gb' => ['required', 'integer', 'between:0,2000']]);
+        $imports = array_intersect_key($data, LibrarySettings::IMPORT_DEFAULTS);
+        $current = $settings->update($request->user('admin'), (int) $data['revision'], fn (array $config) => [...$config, 'imports' => $imports], 'imports_saved', $imports);
+        app(YouTubeGuard::class)->prune();
+
+        return response()->json(['settings' => $current, 'imports' => app(YouTubeGuard::class)->status()]);
+    }
+
+    /** Ends an automatic pause of link imports early. */
+    public function resumeImports(): JsonResponse
+    {
+        app(YouTubeGuard::class)->resume();
+
+        return response()->json(['imports' => app(YouTubeGuard::class)->status()]);
     }
 
     public function key(Request $request, LibrarySettings $settings): JsonResponse

@@ -127,6 +127,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::middleware('throttle:30,1')->group(function (): void {
                 Route::put('/', 'save')->name('save');
                 Route::put('/key', 'key')->name('key');
+                Route::put('/imports', 'imports')->name('imports');
+                Route::post('/imports/resume', 'resumeImports')->name('resume');
                 Route::post('/test', 'test')->name('test');
                 Route::post('/lookup', 'lookup')->name('lookup');
             });

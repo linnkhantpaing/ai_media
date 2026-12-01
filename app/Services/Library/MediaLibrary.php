@@ -209,7 +209,13 @@ class MediaLibrary
         try {
             $project = app(YouTubeImports::class)->initialize($user->id, ['client_id' => (string) Str::uuid(), 'url' => $item['url'], 'title' => mb_substr($item['title'], 0, 250)]);
         } catch (MediaFailure $failure) {
-            throw ValidationException::withMessages(['video' => $failure->reason]);
+            throw ValidationException::withMessages(['video' => match ($failure->reason) {
+                'youtube_paused' => 'YouTube link imports are paused for a while. Upload the video file instead, or try again later.',
+                'youtube_busy' => 'Many YouTube imports are running right now. Try again in a little while, or upload the video file.',
+                'youtube_daily_limit' => 'You have used today\'s YouTube link imports for your plan. Upload the video file, or try again tomorrow.',
+                'storage_limit', 'insufficient_storage' => 'Not enough storage left for this video. Free up space or upgrade your plan.',
+                default => 'This video could not be sent to Studio. Try again, or upload the video file.',
+            }]);
         }
         $project->forceFill(['settings' => MediaSettings::normalize([...$project->settings, 'workflow' => $workflow,
             'mode' => in_array($workflow, ['subtitles', 'shorts'], true) ? 'subs' : 'dub', 'output' => 'burn'])])->save();

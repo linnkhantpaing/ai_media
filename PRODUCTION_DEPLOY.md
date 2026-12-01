@@ -21,7 +21,7 @@ Server 1 (စတင်ချိန်)                               Server 2, 3
 |---|---|
 | OS | Ubuntu 22.04 / 24.04 LTS |
 | CPU / RAM | 4–8 vCPU / 8–16 GB (ဗီဒီယို render က CPU အဓိက စားသည်) |
-| Disk | SSD 100 GB+ (render ယာယီဖိုင်; ဖိုင်အပြီးများ R2 တွင်) |
+| Disk | SSD 100 GB+ (render ယာယီဖိုင် + YouTube import cache ≈ 30 GB; ဖိုင်အပြီးများ R2 တွင်) |
 | Location | Singapore (မြန်မာနှင့် နီး) |
 
 Install လုပ်ရန်:
@@ -225,10 +225,14 @@ Worker တစ်ခုစီ နာမည် မတူရ (`%(process_num)02d` �
 6. **System Project Defaults**
 7. **Packages**
    - **Free Trial** (ကုန်ကျစရိတ် ထိန်းရန်): မိနစ် 15–30 · ဗီဒီယို အရှည်ဆုံး 5 မိနစ် · upload ≤ 500 MB · resolution 720p · concurrency 1 · queue 1–2 · storage 1 GB · watermark ✅
+   - **YouTube link imports per day** — Free 3 · Paid 20 ခန့် (ဗလာ = အကန့်အသတ်မရှိ · 0 = မပေး)
    - **Paid plans** — workflow တိုင်း (Shorts Maker အပါအဝင်) ဖွင့်/ပိတ်နှင့် မိနစ် သတ်မှတ်ပါ
    - **Top-up**
 8. **Reports → AI & Storage Costs → Prices & Rates** — token စျေး၊ R2 စျေး၊ USD→MMK, THB→MMK
 9. **Settings → Media Library** — YouTube Data API v3 key → Test connection
+10. **Settings → Media Library → YouTube downloads** — YouTube က server ကို မပိတ်ဆို့စေရန် (default တန်ဖိုးများ အဆင်ပြေသည်):
+    တစ်နာရီ download 30 · download ကြား 20 စက္ကန့် · bot စစ်ဆေးမှု ဆက်တိုက် 3 ကြိမ်ဆိုလျှင် 45 မိနစ် ရပ် · cache 7 ရက် / 30 GB
+    (ရပ်သွားလျှင် Admin notification ရောက်ပြီး ဤနေရာမှ **Resume now** နှိပ်နိုင်သည်)
 
 ---
 

@@ -9,6 +9,7 @@ use App\Services\Media\MediaRuntime;
 use App\Services\Media\OperationsTelemetry;
 use App\Services\Media\StorageSettings;
 use App\Services\Media\YouTubeDownloader;
+use App\Services\Media\YouTubeGuard;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -61,37 +62,57 @@ class ImportYouTubeVideo implements ShouldBeUnique, ShouldQueue
         $disk->makeDirectory($relative);
         $directory = $disk->path($relative);
         $cancelled = fn (): bool => $this->cancelled();
+        $guard = app(YouTubeGuard::class);
+        $height = (int) ($project->storage_policy['download_height'] ?? 1080);
+        $temporary = $disk->path('media/'.$project->id.'/source.partial.mp4');
         try {
             $this->stage('checking');
-            $info = $downloader->inspect($project->source_url, $directory, $cancelled);
-            if ($this->cancelled()) {
-                throw new MediaFailure('cancelled');
-            }
-            if ($project->title === 'YouTube video') {
-                MediaProject::whereKey($project->id)->where('title', 'YouTube video')->update(['title' => Str::limit(trim($info['title']), 250, '') ?: 'YouTube video']);
-            }
-            $this->stage('downloading');
-            $download = $downloader->download($project->source_url, $directory, function (int $bytes, int $percent = 0): void {
-                MediaProject::whereKey($this->projectId)->where('status', 'importing')->where('import_cancel_requested', false)->update(['imported_bytes' => max(0, $bytes), 'source_progress' => 5 + (int) floor(min(100, max(0, $percent)) * 0.7)]);
-                if ($current = MediaProject::find($this->projectId)) {
-                    app(OperationsTelemetry::class)->syncSource($current);
+            // The same video imported recently is copied from the kept copy: no download from YouTube.
+            $kept = $guard->cached($project->source_url, $height);
+            if ($kept && $guard->restore($kept, $temporary)) {
+                $info = ['title' => (string) ($kept->title ?: 'YouTube video'), 'duration' => (float) $kept->duration];
+                if ($project->title === 'YouTube video') {
+                    MediaProject::whereKey($project->id)->where('title', 'YouTube video')->update(['title' => Str::limit(trim($info['title']), 250, '') ?: 'YouTube video']);
                 }
-            }, $cancelled, $info['parts'] ?? 1);
-            $this->stage('preparing');
-            $probe = $runtime->probe($download);
-            $video = collect($probe['streams'] ?? [])->firstWhere('codec_type', 'video');
-            $audio = collect($probe['streams'] ?? [])->firstWhere('codec_type', 'audio');
-            if (! $video || ! $audio) {
-                throw new MediaFailure($audio ? 'invalid_media' : 'no_audio');
+                $this->stage('preparing');
+            } else {
+                $kept = null;
+                if (YouTubeGuard::isYouTube($project->source_url)) {
+                    if ($guard->pausedUntil()) {
+                        throw new MediaFailure('youtube_paused');
+                    }
+                    $guard->pace();
+                }
+                $info = $downloader->inspect($project->source_url, $directory, $cancelled, $height);
+                if ($this->cancelled()) {
+                    throw new MediaFailure('cancelled');
+                }
+                if ($project->title === 'YouTube video') {
+                    MediaProject::whereKey($project->id)->where('title', 'YouTube video')->update(['title' => Str::limit(trim($info['title']), 250, '') ?: 'YouTube video']);
+                }
+                $this->stage('downloading');
+                $download = $downloader->download($project->source_url, $directory, function (int $bytes, int $percent = 0): void {
+                    MediaProject::whereKey($this->projectId)->where('status', 'importing')->where('import_cancel_requested', false)->update(['imported_bytes' => max(0, $bytes), 'source_progress' => 5 + (int) floor(min(100, max(0, $percent)) * 0.7)]);
+                    if ($current = MediaProject::find($this->projectId)) {
+                        app(OperationsTelemetry::class)->syncSource($current);
+                    }
+                }, $cancelled, $info['parts'] ?? 1, $height);
+                $guard->succeeded();
+                $this->stage('preparing');
+                $probe = $runtime->probe($download);
+                $video = collect($probe['streams'] ?? [])->firstWhere('codec_type', 'video');
+                $audio = collect($probe['streams'] ?? [])->firstWhere('codec_type', 'audio');
+                if (! $video || ! $audio) {
+                    throw new MediaFailure($audio ? 'invalid_media' : 'no_audio');
+                }
+                $copy = ($video['codec_name'] ?? '') === 'h264' && ($video['pix_fmt'] ?? '') === 'yuv420p' && ($audio['codec_name'] ?? '') === 'aac';
+                $arguments = ['-nostdin', '-v', 'error', '-y', '-protocol_whitelist', 'file,pipe', '-i', $download, '-map', '0:v:0', '-map', '0:a:0'];
+                array_push($arguments, ...($copy ? ['-c', 'copy'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '2']));
+                array_push($arguments, '-movflags', '+faststart', '-map_metadata', '-1', $temporary);
+                $runtime->execute('ffmpeg', $arguments, timeout: 600, cancelled: $cancelled, progress: function (int $percent): void {
+                    MediaProject::whereKey($this->projectId)->where('status', 'importing')->where('import_cancel_requested', false)->update(['source_progress' => 75 + (int) floor($percent * 0.15)]);
+                }, duration: (float) $info['duration']);
             }
-            $copy = ($video['codec_name'] ?? '') === 'h264' && ($video['pix_fmt'] ?? '') === 'yuv420p' && ($audio['codec_name'] ?? '') === 'aac';
-            $temporary = $disk->path('media/'.$project->id.'/source.partial.mp4');
-            $arguments = ['-nostdin', '-v', 'error', '-y', '-protocol_whitelist', 'file,pipe', '-i', $download, '-map', '0:v:0', '-map', '0:a:0'];
-            array_push($arguments, ...($copy ? ['-c', 'copy'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '2']));
-            array_push($arguments, '-movflags', '+faststart', '-map_metadata', '-1', $temporary);
-            $runtime->execute('ffmpeg', $arguments, timeout: 600, cancelled: $cancelled, progress: function (int $percent): void {
-                MediaProject::whereKey($this->projectId)->where('status', 'importing')->where('import_cancel_requested', false)->update(['source_progress' => 75 + (int) floor($percent * 0.15)]);
-            }, duration: (float) $info['duration']);
             clearstatcache(true, $temporary);
             $size = filesize($temporary);
             if (! $size || $size > app(StorageSettings::class)->limits()['max_bytes']) {
@@ -101,6 +122,9 @@ class ImportYouTubeVideo implements ShouldBeUnique, ShouldQueue
                 throw new MediaFailure('cancelled');
             }
             rename($temporary, $disk->path($project->source_path));
+            if (! $kept) {
+                $guard->remember($project->source_url, $height, $disk->path($project->source_path), (string) $info['title'], (float) $info['duration']);
+            }
             Cache::lock('media-storage-reservation', 30)->block(10, function () use ($project, $size, $info): void {
                 DB::transaction(function () use ($project, $size, $info): void {
                     $current = MediaProject::lockForUpdate()->findOrFail($project->id);
@@ -117,6 +141,9 @@ class ImportYouTubeVideo implements ShouldBeUnique, ShouldQueue
             });
             InspectMediaProject::dispatch($project->id)->afterCommit();
         } catch (MediaFailure $failure) {
+            if ($failure->reason === 'youtube_blocked') {
+                $guard->blocked();
+            }
             $this->finish($failure->reason === 'cancelled' ? 'import_cancelled' : 'import_failed', $failure->reason === 'cancelled' ? null : $failure->reason);
         } catch (Throwable $exception) {
             Log::error('YouTube import failed', ['project' => $project->id, 'exception' => $exception::class]);

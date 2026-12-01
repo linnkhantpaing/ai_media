@@ -32,6 +32,24 @@ class LibrarySettings
         'recaps' => ['enabled' => true, 'keywords' => ['recap', 'story explained'], 'length' => 'any', 'country' => 'world'],
     ];
 
+    /**
+     * Link-import protection (see YouTubeGuard): downloads per hour for the whole platform, seconds
+     * between downloads, bot checks in a row before pausing, pause length, and how long and how much
+     * of the imported video cache to keep. 0 turns a guard off.
+     */
+    public const IMPORT_DEFAULTS = ['hourly_max' => 30, 'gap_seconds' => 20, 'pause_after' => 3, 'pause_minutes' => 45, 'cache_days' => 7, 'cache_gb' => 30];
+
+    public static function imports(mixed $stored): array
+    {
+        $stored = is_array($stored) ? $stored : [];
+        $result = [];
+        foreach (self::IMPORT_DEFAULTS as $key => $default) {
+            $result[$key] = is_numeric($stored[$key] ?? null) ? max(0, (int) $stored[$key]) : $default;
+        }
+
+        return $result;
+    }
+
     public function current(): array
     {
         $row = DB::table('media_library_settings')->orderBy('id')->first();
@@ -53,7 +71,7 @@ class LibrarySettings
 
         return ['revision' => (int) ($row->revision ?? 0), 'tabs' => $tabs, 'order' => $order,
             'channels' => array_values((array) ($stored['channels'] ?? [])), 'picks' => array_values((array) ($stored['picks'] ?? [])),
-            'hidden' => array_values((array) ($stored['hidden'] ?? [])), 'key_set' => (bool) ($row->youtube_key ?? null),
+            'hidden' => array_values((array) ($stored['hidden'] ?? [])), 'imports' => self::imports($stored['imports'] ?? null), 'key_set' => (bool) ($row->youtube_key ?? null),
             'key_hint' => $row?->youtube_key ? '••••••••••••'.substr($this->key() ?? '', -4) : null, 'updated_at' => $row->updated_at ?? null];
     }
 
@@ -79,7 +97,8 @@ class LibrarySettings
                 throw ValidationException::withMessages(['revision' => 'The Media Library settings were changed by someone else. Reload and try again.']);
             }
             $current = $this->current();
-            $configuration = $mutate(['tabs' => $current['tabs'], 'order' => $current['order'], 'channels' => $current['channels'], 'picks' => $current['picks'], 'hidden' => $current['hidden']]);
+            $configuration = $mutate(['tabs' => $current['tabs'], 'order' => $current['order'], 'channels' => $current['channels'], 'picks' => $current['picks'], 'hidden' => $current['hidden'], 'imports' => $current['imports']]);
+            $configuration['imports'] = self::imports($configuration['imports'] ?? $current['imports']);
             $values = ['configuration' => json_encode($configuration, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'updated_by' => $actor->id, 'updated_at' => now()];
             if ($key !== null) {
                 $values['youtube_key'] = Crypt::encryptString($key);
