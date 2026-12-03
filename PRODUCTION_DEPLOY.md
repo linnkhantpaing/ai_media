@@ -30,6 +30,9 @@ Install လုပ်ရန်:
 - Composer 2 · Node.js ≥ 22.16 · MySQL 8 (utf8mb4) · **Redis** · Nginx · Supervisor · Certbot (HTTPS)
 - **ffmpeg + ffprobe** — `rubberband` filter ပါသော build ကို သုံးပါ (`ffmpeg -filters | grep rubberband` ဖြင့် စစ်) — အသံအမြန်နှုန်း ညှိရာတွင် အသံအနိမ့်အမြင့် မပြောင်းစေရန်
 - **yt-dlp** (YouTube / archive.org import)
+- **Background music separation** ("Keep background music & effects") — code တင်ပြီးနောက် worker server တိုင်းတွင်:
+  `sudo bash deploy/install-separator.sh /var/www/ai_media` → ပြသော `MEDIA_SEPARATION_PYTHON=...` ကို `.env` ထဲ ထည့် →
+  `php artisan config:cache && supervisorctl restart all` → Admin → API Keys & Models → **Recheck readiness**
 
 Git ထဲ မပါသော ဖိုင် — သီးခြား ကူးတင်ပါ: `storage/app/bin/fonts/` (Padauk စသော subtitle font များ)
 
