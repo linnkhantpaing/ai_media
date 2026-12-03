@@ -72,7 +72,9 @@ class MediaProcessingTest extends TestCase
         (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
         $project->refresh();
         $this->assertSame('awaiting_review', $project->status);
-        $this->assertSame('released', $usage->fresh()->status);
+        // Minutes are charged once the script is ready; the export below must not charge again.
+        $this->assertSame('charged', $usage->fresh()->status);
+        $this->assertSame((int) ceil($project->metadata['duration']), $usage->fresh()->charged_seconds);
         $this->assertCount(2, $project->lines);
         $this->assertNull($project->output_path);
         Http::assertSentCount(2);
@@ -120,7 +122,9 @@ class MediaProcessingTest extends TestCase
         $this->assertSame(240, $project->metadata['output']['width']);
         $this->assertSame(426, $project->metadata['output']['height']);
         Http::assertSentCount(4);
-        $this->assertStringContainsString('00:00:02,600', Storage::disk('local')->get($project->subtitle_path));
+        $srt = Storage::disk('local')->get($project->subtitle_path);
+        $this->assertSame(1, preg_match('/00:00:00,200 --> 00:00:02,(\d{3})/', $srt, $end));
+        $this->assertEqualsWithDelta(600, (int) $end[1], 30, 'Captions must cover the complete voice after sub-frame edge-silence trimming.');
     }
 
     public function test_crop_pad_and_manual_cover_render_real_readable_files(): void

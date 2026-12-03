@@ -1,8 +1,28 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'reply' | 'smile' | 'chat' | 'paperclip' | 'archive' | 'filter' | 'bolt' | 'first-page' | 'last-page' | 'phone' | 'link' | 'gear' | 'globe' | 'image' | 'send' | 'wrench' | 'server' | 'cube' | 'folder-play' | 'triangle-play' | 'circle-x' | 'hourglass' | 'ban' | 'bank' | 'wallet' | 'star' | 'copy' | 'crown' | 'mail' | 'pause' | 'swap' | 'refresh' | 'users' | 'credit-card' | 'receipt' | 'chart' | 'home' | 'grid' | 'plus' | 'folder' | 'layers' | 'file' | 'clock' | 'loader' | 'check' | 'alert' | 'monitor' | 'jobs' | 'activity' | 'settings' | 'sliders' | 'key' | 'database' | 'chevrons' | 'chevron' | 'menu' | 'close' | 'search' | 'sun' | 'moon' | 'bell' | 'logout' | 'shield' | 'play' | 'download' | 'upload' | 'trash' | 'info' | 'arrow' | 'back' | 'mic' | 'captions' | 'sparkles' | 'edit' | 'eye' | 'more' | 'list' | 'calendar' | 'youtube' | 'headphones' | 'save';
+export type IconName = 'library' | 'bookmark' | 'flame' | 'landmark' | 'stack' | 'send-to' | 'external' | 'stop' | 'translate' | 'bar-chart' | 'reload' | 'sort' | 'grip' | 'lock' | 'book' | 'map-pin' | 'filter-clear' | 'volume' | 'volume-off' | 'eye-off' | 'move-up' | 'move-down' | 'scissors' | 'timeline' | 'undo' | 'redo' | 'reset' | 'reply' | 'smile' | 'chat' | 'paperclip' | 'archive' | 'filter' | 'bolt' | 'first-page' | 'last-page' | 'phone' | 'link' | 'gear' | 'globe' | 'image' | 'send' | 'wrench' | 'server' | 'cube' | 'folder-play' | 'triangle-play' | 'circle-x' | 'hourglass' | 'ban' | 'bank' | 'wallet' | 'star' | 'copy' | 'crown' | 'mail' | 'pause' | 'swap' | 'refresh' | 'users' | 'credit-card' | 'receipt' | 'chart' | 'home' | 'grid' | 'plus' | 'folder' | 'layers' | 'file' | 'clock' | 'loader' | 'check' | 'alert' | 'monitor' | 'jobs' | 'activity' | 'settings' | 'sliders' | 'key' | 'database' | 'chevrons' | 'chevron' | 'menu' | 'close' | 'search' | 'sun' | 'moon' | 'bell' | 'logout' | 'shield' | 'play' | 'download' | 'upload' | 'trash' | 'info' | 'arrow' | 'back' | 'mic' | 'captions' | 'sparkles' | 'edit' | 'eye' | 'more' | 'list' | 'calendar' | 'youtube' | 'headphones' | 'save';
 
 const paths: Record<IconName, React.ReactNode> = {
+ stop: <rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/>,
+ translate: <><path d="M3 5h9M7.5 3v2M10.5 5c-.7 3.7-3 6.5-6.5 8"/><path d="M5.5 8.5c1.3 2.1 3.2 3.7 5.5 4.6"/><path d="m13 21 4-9 4 9M14.3 18h5.4"/></>,
+ 'bar-chart': <><path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="16" y="9" width="3" height="8" rx="1"/></>,
+ reload: <><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6l2.5 2.5"/><path d="M20.5 3.5V8.5h-5"/></>,
+ sort: <path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>,
+ grip: <><circle cx="9" cy="6" r="1.2" fill="currentColor"/><circle cx="15" cy="6" r="1.2" fill="currentColor"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><circle cx="9" cy="18" r="1.2" fill="currentColor"/><circle cx="15" cy="18" r="1.2" fill="currentColor"/></>,
+ lock: <><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2"/></>,
+ book: <path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5m0-13C14 5 17 4.5 21 5v13c-4-.5-7 0-9 1.5m0-13v13"/>,
+ 'map-pin': <><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></>,
+ 'filter-clear': <><path d="M20 4H3l7 8v8l4-2v-6l2-2M17 15l5 5m0-5-5 5"/></>,
+ volume: <><path d="M11 4 6 8H3v8h3l5 4V4ZM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></>,
+ 'volume-off': <><path d="M11 4 6 8H3v8h3l5 4V4Zm5 5 6 6m0-6-6 6"/></>,
+ 'eye-off': <><path d="m3 3 18 18M9.5 5.5C15 3 20 8 22 12a20 20 0 0 1-4 5M6 6C4 8 3 10 2 12c4 7 10 9 16 5M10 10a3 3 0 0 0 4 4"/></>,
+ 'move-up':<path d="M12 20V4m-6 6 6-6 6 6"/>,
+ 'move-down':<path d="M12 4v16m-6-6 6 6 6-6"/>,
+ scissors:<><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16 21 3"/></>,
+ timeline:<><path d="M3 4v17h18M7 3v4m5-4v4m5-4v4M7 10h11v3H7zM7 16h7v3H7z"/></>,
+ undo:<path d="m9 4-5 5 5 5M4 9h9a7 7 0 0 1 7 7v3"/>,
+ redo:<path d="m15 4 5 5-5 5m5-5h-9a7 7 0 0 0-7 7v3"/>,
+ reset:<><path d="M3 4v6h6"/><path d="M3.5 10a9 9 0 1 1 2 8"/></>,
  reply: <path d="m9 4-5 5 5 5M4 9h10a6 6 0 0 1 6 6v5"/>,
  smile: <><circle cx="12" cy="12" r="9"/><path d="M7.5 14a5 5 0 0 0 9 0"/><circle cx="8.5" cy="9" r=".8" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r=".8" fill="currentColor" stroke="none"/></>,
  chat: <><path d="M20 11a8 8 0 0 1-8 8H7l-4 3V11a8 8 0 0 1 17 0Z"/><path d="M7 10h.01M12 10h.01M17 10h.01M7 14h7"/></>,
@@ -24,6 +44,13 @@ const paths: Record<IconName, React.ReactNode> = {
 
     server: <><rect x="3" y="2" width="18" height="5" rx="2"/><rect x="3" y="10" width="18" height="5" rx="2"/><rect x="3" y="18" width="18" height="4" rx="2"/><path d="M6 4.5h.01M6 12.5h.01M6 20h.01M16 4.5h2m-2 8h2m-2 7.5h2"/></>,
     cube: <><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5m-9 5L3 7m9 5v10M7.5 4.5l9 5"/></>,
+    library: <><rect x='3' y='4' width='18' height='13' rx='2'/><path d='m10 8.5 4 2.5-4 2.5v-5Z'/><path d='M7 20h10'/></>,
+    bookmark: <path d='M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z'/>,
+    flame: <path d='M12 3c1 3 4 4.5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8Z'/>,
+    landmark: <><path d='M3 21h18M5 18V10M9.5 18V10M14.5 18V10M19 18V10'/><path d='m12 3 9 5H3l9-5Z'/></>,
+    stack: <><rect x='4' y='9' width='16' height='11' rx='2'/><path d='M6 6h12M8 3h8'/></>,
+    'send-to': <><path d='M4 12 20 4l-6 16-3-7-7-1Z'/></>,
+    external: <><path d='M14 4h6v6'/><path d='M20 4 11 13'/><path d='M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/></>,
     'folder-play': <><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8Z"/><path d="m10 10 5 3-5 3v-6Z"/></>,
     'triangle-play': <path d="m6 3 15 9-15 9V3Z"/>,
     'circle-x': <><circle cx="12" cy="12" r="9"/><path d="m8 8 8 8m-8 0 8-8"/></>,
@@ -85,7 +112,7 @@ const paths: Record<IconName, React.ReactNode> = {
     more: <><circle cx="4" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="20" cy="12" r="1" fill="currentColor" /></>,
     list: <><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4M17 3v4M3 10h18M7 14h2m4 0h2M7 17h2" /></>,
-    youtube: <><rect x="2" y="5" width="20" height="14" rx="5" fill="currentColor" stroke="none" /><path d="m10 9 5 3-5 3Z" fill="var(--white)" stroke="none" /></>,
+    youtube: <><rect x="2" y="5" width="20" height="14" rx="5" fill="#FF0000" stroke="none" /><path d="m10 9 5 3-5 3Z" fill="#FFFFFF" stroke="none" /></>,
     download: <><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" /></>,
 };
 export function StudioIcon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {

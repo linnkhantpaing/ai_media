@@ -2,9 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\MediaAnalysisDeferred;
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
 use App\Models\MediaRun;
+use App\Services\AiUsage;
 use App\Services\CustomerAccounts;
 use App\Services\Media\MediaPipeline;
 use App\Services\Media\OperationsTelemetry;
@@ -33,7 +35,8 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
 
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addDay();
+        // Waiting for a provider's daily quota can take most of a day; the job keeps its place until then.
+        return now()->addDays(3);
     }
 
     public function uniqueId(): string
@@ -48,6 +51,7 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
             return;
         }
         $project = MediaProject::find($run->media_project_id);
+        app(AiUsage::class)->begin($project, $run, $run->phase);
         if (! $project || ! app(CustomerAccounts::class)->canProcess($project->user_id)) {
             $this->finish($run, 'failed', 'account_unavailable');
 
@@ -66,6 +70,7 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
             $artifacts = $run->artifacts ?? [];
             $attempt = (int) ($artifacts['processing_attempts_'.$run->phase] ?? 0) + 1;
             $artifacts['processing_attempts_'.$run->phase] = $attempt;
+            unset($artifacts['retry_at']);
             $run->forceFill(['artifacts' => $artifacts])->save();
             try {
                 $pipeline->check($run);
@@ -76,8 +81,47 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                 if ($run->phase === 'generate') {
                     $pipeline->generate($run);
                 }
+            } catch (MediaAnalysisDeferred) {
+                $run->refresh();
+                if ($run->cancel_requested) {
+                    $this->finish($run, 'cancelled', null);
+
+                    return;
+                }
+                $artifacts = $run->artifacts ?? [];
+                $artifacts['processing_attempts_'.$run->phase] = max(0, $attempt - 1);
+                $artifacts['analysis_continuations'] = (int) ($artifacts['analysis_continuations'] ?? 0) + 1;
+                $run->forceFill(['status' => 'queued', 'artifacts' => $artifacts, 'error_code' => null])->save();
+                MediaProject::whereKey($run->media_project_id)->where('active_run_id', $run->id)
+                    ->where('status', '!=', 'cancel_requested')->update(['status' => 'queued', 'error_code' => null]);
+                $this->release(1);
             } catch (MediaFailure $failure) {
                 $run->refresh();
+                if (self::providerLimit($failure) && ! $run->cancel_requested) {
+                    // Google's per-minute or per-day limit is a wait, not a failure: saved work (scenes,
+                    // voices, catalog) is kept and the run continues when the limit resets.
+                    $delay = max(5, $failure->retryAfter ?? 60);
+                    $artifacts = $run->artifacts ?? [];
+                    $artifacts['processing_attempts_'.$run->phase] = max(0, $attempt - 1);
+                    $artifacts['provider_waits'] = (int) ($artifacts['provider_waits'] ?? 0) + 1;
+                    $artifacts['retry_at'] = now()->addSeconds($delay)->toIso8601String();
+                    $run->forceFill(['status' => 'retry_waiting', 'error_code' => $failure->reason, 'artifacts' => $artifacts])->save();
+                    MediaProject::whereKey($run->media_project_id)->where('active_run_id', $run->id)
+                        ->where('status', '!=', 'cancel_requested')->update(['status' => 'queued', 'error_code' => $failure->reason]);
+                    app(OperationsTelemetry::class)->retryScheduled($run, $delay);
+                    $this->release($delay);
+
+                    return;
+                }
+                if ($run->phase === 'analysis' && $failure->retryable) {
+                    $artifacts = $run->artifacts ?? [];
+                    $checkpoint = count($artifacts['catalog'] ?? []).':'.count(array_filter($run->lines ?? [], fn (array $line): bool => isset($line['subtitle_text'])));
+                    $attempt = ($artifacts['analysis_failure_checkpoint'] ?? null) === $checkpoint
+                        ? (int) ($artifacts['analysis_failures_without_progress'] ?? 0) + 1 : 1;
+                    $artifacts['analysis_failure_checkpoint'] = $checkpoint;
+                    $artifacts['analysis_failures_without_progress'] = $attempt;
+                    $run->forceFill(['artifacts' => $artifacts])->save();
+                }
                 if ($failure->reason === 'cancelled' || $run->cancel_requested) {
                     $this->finish($run, 'cancelled', null);
                 } elseif ($failure->retryable && $attempt < $this->tries) {
@@ -95,6 +139,11 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                 $this->finish($run, 'failed', 'processing_failed');
             }
         });
+    }
+
+    public static function providerLimit(MediaFailure $failure): bool
+    {
+        return in_array($failure->reason, ['provider_rate_limit', 'provider_daily_limit'], true);
     }
 
     public function failed(?Throwable $exception): void

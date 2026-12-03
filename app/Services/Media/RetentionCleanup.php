@@ -33,7 +33,9 @@ class RetentionCleanup
         DB::table('media_files')->where('media_project_id', $project->id)->where('state', '!=', 'deleted')->where('is_source', true)->update(['expires_at' => $source]);
         $query = DB::table('media_files')->where('media_project_id', $project->id)->where('state', '!=', 'deleted')->where('is_source', false);
         if ($renew) {
-            $query->whereIn('path', array_filter([$project->output_path, $project->audio_path, $project->subtitle_path]));
+            // Shorts keep every exported clip and its poster, not only the first video.
+            $clips = collect($project->metadata['shorts'] ?? [])->flatMap(fn ($clip) => [$clip['path'] ?? null, $clip['poster'] ?? null])->all();
+            $query->whereIn('path', array_filter([$project->output_path, $project->audio_path, $project->subtitle_path, ...$clips]));
         }
         $query->update(['expires_at' => $output]);
         DB::table('media_files')->where('media_project_id', $project->id)->where('path', 'media/'.$project->id.'/poster.jpg')->update(['expires_at' => $artifacts]);

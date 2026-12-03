@@ -1,16 +1,20 @@
 <?php
 
+use App\Http\Controllers\Admin\AiCostController;
 use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\AuthenticatedSessionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\JobMonitorController;
+use App\Http\Controllers\Admin\MediaLibraryController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PaymentSettingsController;
 use App\Http\Controllers\Admin\ProcessingReportController;
+use App\Http\Controllers\Admin\ProfitLossController;
 use App\Http\Controllers\Admin\RevenueController;
+use App\Http\Controllers\Admin\ScheduledTaskController;
 use App\Http\Controllers\Admin\SubscriptionController;
 use App\Http\Controllers\Admin\SupportController;
 use App\Http\Controllers\Admin\UsageLedgerController;
@@ -38,6 +42,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::post('/', [SupportController::class, 'store'])->middleware('throttle:30,1')->name('store');
             Route::get('/{conversation}', [SupportController::class, 'show'])->whereNumber('conversation')->name('show');
             Route::post('/{conversation}/messages', [SupportController::class, 'send'])->whereNumber('conversation')->middleware('throttle:30,1')->name('send');
+            Route::patch('/{conversation}/messages/{message}', [SupportController::class, 'editMessage'])->whereNumber('conversation')->whereNumber('message')->middleware('throttle:30,1')->name('messages.update');
             Route::delete('/{conversation}/messages/{message}', [SupportController::class, 'destroyMessage'])->whereNumber('conversation')->whereNumber('message')->middleware('throttle:30,1')->name('messages.destroy');
             Route::patch('/{conversation}', [SupportController::class, 'update'])->whereNumber('conversation')->middleware('throttle:60,1')->name('update');
             Route::post('/{conversation}/read', [SupportController::class, 'read'])->whereNumber('conversation')->middleware('throttle:120,1')->name('read');
@@ -46,6 +51,20 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/reports/usage-processing', [ProcessingReportController::class, 'index'])->name('processing.index');
         Route::get('/reports/usage-processing/export', [ProcessingReportController::class, 'export'])->middleware('throttle:10,1')->name('processing.export');
         Route::get('/reports/usage-processing/customers/{customer}', [ProcessingReportController::class, 'show'])->whereNumber('customer')->name('processing.show');
+        Route::get('/reports/ai-costs', [AiCostController::class, 'index'])->name('costs.index');
+        Route::get('/reports/ai-costs/projects/{project}', [AiCostController::class, 'project'])->whereUuid('project')->middleware('throttle:60,1')->name('costs.project');
+        Route::put('/reports/ai-costs/settings', [AiCostController::class, 'saveSettings'])->middleware('throttle:20,1')->name('costs.settings');
+        Route::prefix('reports/profit-loss')->name('profit.')->controller(ProfitLossController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::middleware('throttle:30,1')->group(function (): void {
+                Route::post('/expenses', 'storeExpense')->name('expenses.store');
+                Route::put('/expenses/{expense}', 'updateExpense')->whereNumber('expense')->name('expenses.update');
+                Route::delete('/expenses/{expense}', 'destroyExpense')->whereNumber('expense')->name('expenses.destroy');
+                Route::put('/shares', 'saveShares')->name('shares');
+                Route::post('/payouts', 'storePayout')->name('payouts.store');
+                Route::delete('/payouts/{payout}', 'destroyPayout')->whereNumber('payout')->name('payouts.destroy');
+            });
+        });
         Route::get('/reports/revenue', [RevenueController::class, 'index'])->name('revenue.index');
         Route::get('/reports/revenue/export', [RevenueController::class, 'export'])->middleware('throttle:10,1')->name('revenue.export');
         Route::get('/reports/revenue/{type}/{entry}', [RevenueController::class, 'show'])->whereIn('type', ['payment', 'refund'])->whereNumber('entry')->name('revenue.show');
@@ -103,10 +122,24 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
                 Route::put('/rules', [PaymentSettingsController::class, 'rules'])->name('.rules');
             });
         });
+        Route::prefix('settings/media-library')->name('library.')->controller(MediaLibraryController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::middleware('throttle:30,1')->group(function (): void {
+                Route::put('/', 'save')->name('save');
+                Route::put('/key', 'key')->name('key');
+                Route::put('/imports', 'imports')->name('imports');
+                Route::post('/imports/resume', 'resumeImports')->name('resume');
+                Route::post('/test', 'test')->name('test');
+                Route::post('/lookup', 'lookup')->name('lookup');
+            });
+        });
         Route::get('/settings/defaults', [ProjectDefaultsController::class, 'show'])->name('settings.defaults');
         Route::put('/settings/defaults', [ProjectDefaultsController::class, 'save'])->middleware('throttle:provider-settings')->name('settings.defaults.save');
         Route::get('/operations/workers', [JobMonitorController::class, 'workers'])->name('jobs.workers');
         Route::get('/operations/workers/{mediaWorker}', [JobMonitorController::class, 'worker'])->whereUuid('mediaWorker')->name('jobs.worker');
+        Route::get('/operations/schedules', [ScheduledTaskController::class, 'index'])->name('schedules.index');
+        Route::get('/operations/schedules/{task}/history', [ScheduledTaskController::class, 'history'])->where('task', '[a-z_]+')->middleware('throttle:60,1')->name('schedules.history');
+        Route::post('/operations/schedules/{task}/run', [ScheduledTaskController::class, 'run'])->where('task', '[a-z_]+')->middleware('throttle:20,1')->name('schedules.run');
         Route::get('/operations/jobs', [JobMonitorController::class, 'index'])->name('jobs.index');
         Route::get('/operations/jobs/{mediaTask}', [JobMonitorController::class, 'show'])->whereNumber('mediaTask')->name('jobs.show');
         Route::post('/operations/jobs/{mediaTask}/action', [JobMonitorController::class, 'action'])->whereNumber('mediaTask')->middleware('throttle:30,1')->name('jobs.action');
@@ -131,8 +164,10 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/users', [UserAccountController::class, 'index'])->name('users.index');
         Route::post('/users', [UserAccountController::class, 'store'])->middleware('throttle:30,1')->name('users.store');
         Route::post('/users/{customer}/login-information', [UserAccountController::class, 'sendLoginInformation'])->whereNumber('customer')->middleware('throttle:10,1')->name('users.login-information');
+        Route::get('/users/{customer}/avatar', [UserAccountController::class, 'avatar'])->whereNumber('customer')->middleware('throttle:600,1')->name('users.avatar');
         Route::get('/users/{customer}', [UserAccountController::class, 'show'])->whereNumber('customer')->name('users.show');
         Route::patch('/users/{customer}', [UserAccountController::class, 'update'])->whereNumber('customer')->middleware('throttle:30,1')->name('users.update');
+        Route::delete('/users/{customer}', [UserAccountController::class, 'destroy'])->whereNumber('customer')->middleware('throttle:10,1')->name('users.destroy');
         Route::post('/users/{customer}/action', [UserAccountController::class, 'action'])->whereNumber('customer')->middleware('throttle:30,1')->name('users.action');
     });
 

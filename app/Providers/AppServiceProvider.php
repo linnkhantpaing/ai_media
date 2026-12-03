@@ -14,9 +14,12 @@ use App\Models\PaymentTransaction;
 use App\Models\UsageEvent;
 use App\Models\User;
 use App\Services\AdminNotifications;
+use App\Services\AiUsage;
 use App\Services\AuditTrail;
+use App\Services\CustomerNotifications;
 use App\Services\Media\ProviderSettings;
 use App\Services\Media\StorageSettings;
+use App\Support\BrandedMail;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -28,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -39,10 +43,15 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(ProviderSettings::class);
         $this->app->singleton(StorageSettings::class);
+        $this->app->singleton(AiUsage::class);
     }
 
     public function boot(): void
     {
+        // A queue worker runs many jobs in one process: never let one job's AI usage context leak into the next.
+        Queue::before(fn () => app(AiUsage::class)->reset());
+        Queue::after(fn () => app(AiUsage::class)->reset());
+        Queue::failing(fn () => app(AiUsage::class)->reset());
 
         foreach ([CustomerAccountEvent::class, PackageEvent::class, PaymentEvent::class,
             PaymentConfigurationEvent::class, MediaTaskAction::class, UsageEvent::class] as $model) {
@@ -65,12 +74,21 @@ class AppServiceProvider extends ServiceProvider
         PaymentTransaction::saved(function ($record): void {
             if ($record->wasRecentlyCreated || $record->wasChanged(['status', 'revision'])) {
                 app(AdminNotifications::class)->payment($record);
+                if ($record->wasChanged('status')) {
+                    app(CustomerNotifications::class)->fromPayment($record);
+                }
             }
         });
-        PaymentRefund::saved(fn ($record) => app(AdminNotifications::class)->refund($record));
+        PaymentRefund::saved(function ($record): void {
+            app(AdminNotifications::class)->refund($record);
+            if ($record->wasRecentlyCreated || $record->wasChanged('status')) {
+                app(CustomerNotifications::class)->fromRefund($record);
+            }
+        });
         MediaTask::saved(function ($record): void {
             if ($record->wasRecentlyCreated || $record->wasChanged('status')) {
                 app(AdminNotifications::class)->task($record);
+                app(CustomerNotifications::class)->fromTask($record);
             }
         });
         CustomerPackageAssignment::saved(fn () => Cache::forget('admin-notifications-synced'));
@@ -83,10 +101,13 @@ class AppServiceProvider extends ServiceProvider
 
         Password::defaults(fn () => Password::min(12)->mixedCase()->numbers()->symbols());
 
-        ResetPassword::createUrlUsing(fn (User $user, string $token): string => rtrim(config('app.url'), '/').route('password.reset', [
+        $resetUrl = fn (User $user, string $token): string => rtrim(config('app.url'), '/').route('password.reset', [
             'token' => $token, 'email' => $user->getEmailForPasswordReset(),
-        ], absolute: false)
-        );
+        ], absolute: false);
+        ResetPassword::createUrlUsing($resetUrl);
+        ResetPassword::toMailUsing(fn (User $user, string $token) => BrandedMail::reset(
+            $user, $resetUrl($user, $token), (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60)
+        ));
 
         if ($this->app->isProduction()) {
             URL::forceScheme('https');

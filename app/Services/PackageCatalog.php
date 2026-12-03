@@ -15,7 +15,88 @@ use Illuminate\Validation\ValidationException;
 
 class PackageCatalog
 {
-    public const FEATURES = ['local', 'youtube', 'subs', 'dub', 'mp4', 'srt', 'audio', 'script_edit', 'voice_preview', 'video_preview', 'subtitle_style', 'cover_subtitles', 'layout', 'keep_background'];
+    /**
+     * Package feature keys. "movie" is Summarize a Long Movie, "dub" is Translate
+     * an Existing Recap (narrated) and "subs" is Subtitles. "srt" covers the
+     * SRT and styled ASS subtitle files.
+     */
+    public const FEATURES = ['local', 'youtube', 'movie', 'subs', 'dub', 'mp4', 'srt', 'audio', 'script_edit', 'voice_preview', 'video_preview', 'subtitle_style', 'cover_subtitles', 'layout', 'keep_background', 'shorts'];
+
+    /**
+     * Complete feature map for a package definition. Definitions published
+     * before the "movie" feature existed inherit it from narrated dubbing.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array<string, bool>
+     */
+    public static function features(array $definition): array
+    {
+        $stored = is_array($definition['features'] ?? null) ? $definition['features'] : [];
+        $features = array_fill_keys(self::FEATURES, false);
+        foreach (self::FEATURES as $key) {
+            $features[$key] = (bool) ($stored[$key] ?? false);
+        }
+        if (! array_key_exists('movie', $stored)) {
+            $features['movie'] = (bool) ($stored['dub'] ?? false);
+        }
+
+        return $features;
+    }
+
+    /** Studio workflows and the package feature flag each one maps to. */
+    public const WORKFLOWS = ['movie' => 'movie', 'translate' => 'dub', 'subtitles' => 'subs', 'shorts' => 'shorts'];
+
+    /** included: usable · locked: shown with an upgrade prompt · hidden: not offered. */
+    public const ACCESS = ['included', 'locked', 'hidden'];
+
+    public const LABELS = ['movie' => 'Summarize a Long Movie', 'translate' => 'Translate an Existing Recap', 'subtitles' => 'Subtitles', 'shorts' => 'Shorts Maker'];
+
+    /**
+     * Per-workflow rules. "minutes" is that workflow's own allowance per period
+     * (null on packages saved before per-workflow allowances: they share the
+     * package-wide allowance). Limits left null fall back to the package limits.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array<string, array{access: string, minutes: ?int, max_video_seconds: ?int, max_target_seconds: ?int}>
+     */
+    public static function workflows(array $definition): array
+    {
+        $features = self::features($definition);
+        $stored = is_array($definition['workflows'] ?? null) ? $definition['workflows'] : [];
+        $result = [];
+        foreach (self::WORKFLOWS as $key => $feature) {
+            $rule = is_array($stored[$key] ?? null) ? $stored[$key] : [];
+            $access = in_array($rule['access'] ?? null, self::ACCESS, true) ? $rule['access'] : ($features[$feature] ? 'included' : 'locked');
+            $int = fn (string $field): ?int => isset($rule[$field]) && is_numeric($rule[$field]) && (int) $rule[$field] > 0 ? (int) $rule[$field] : null;
+            $result[$key] = ['access' => $access, 'minutes' => $int('minutes'), 'max_video_seconds' => $int('max_video_seconds'),
+                'max_target_seconds' => $key === 'movie' ? $int('max_target_seconds') : null];
+        }
+
+        return $result;
+    }
+
+    /** Which workflow a set of Studio settings runs. */
+    public static function workflowOf(array $settings): string
+    {
+        if (in_array($settings['workflow'] ?? '', ['movie', 'shorts'], true)) {
+            return $settings['workflow'];
+        }
+
+        return ($settings['mode'] ?? 'subs') === 'dub' ? 'translate' : 'subtitles';
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @return array<string, mixed>
+     */
+    public static function presentDefinition(array $definition): array
+    {
+        if (($definition['type'] ?? null) === 'topup') {
+            return $definition;
+        }
+
+        return [...$definition, 'features' => self::features($definition), 'workflows' => self::workflows($definition), 'watermark' => (bool) ($definition['watermark'] ?? false)];
+    }
 
     public function uploadSizeOptions(): array
     {
@@ -39,12 +120,13 @@ class PackageCatalog
 
     public function resource(Package $package): array
     {
-        return ['id' => $package->id, 'name' => $package->name, 'code' => $package->code, 'type' => $package->type, 'status' => $package->status, 'revision' => $package->revision, 'published_version' => $package->published_version, 'definition' => $package->definition, 'assigned_users' => CustomerPackageAssignment::current()->where('package_id', $package->id)->whereHas('user', fn ($user) => $user->where('is_admin', false)->where('account_status', '!=', 'archived'))->distinct()->count('user_id'), 'created_at' => $package->created_at->toIso8601String(), 'updated_at' => $package->updated_at->toIso8601String()];
+        return ['id' => $package->id, 'name' => $package->name, 'code' => $package->code, 'type' => $package->type, 'status' => $package->status, 'revision' => $package->revision, 'published_version' => $package->published_version, 'definition' => self::presentDefinition($package->definition ?? []), 'assigned_users' => CustomerPackageAssignment::current()->where('package_id', $package->id)->whereHas('user', fn ($user) => $user->where('is_admin', false)->where('account_status', '!=', 'archived'))->distinct()->count('user_id'), 'created_at' => $package->created_at->toIso8601String(), 'updated_at' => $package->updated_at->toIso8601String()];
     }
 
     public function details(Package $package): array
     {
-        $versions = PackageVersion::where('package_id', $package->id)->leftJoin('users', 'users.id', '=', 'package_versions.actor_id')->orderByDesc('number')->get(['package_versions.id', 'number', 'definition', 'package_versions.created_at', 'users.name as actor'])->toArray();
+        $versions = PackageVersion::where('package_id', $package->id)->leftJoin('users', 'users.id', '=', 'package_versions.actor_id')->orderByDesc('number')->get(['package_versions.id', 'number', 'definition', 'package_versions.created_at', 'users.name as actor'])
+            ->map(fn (PackageVersion $version): array => [...$version->toArray(), 'definition' => self::presentDefinition($version->definition ?? [])])->all();
         $events = PackageEvent::where('package_id', $package->id)->leftJoin('users', 'users.id', '=', 'package_events.actor_id')->orderByDesc('package_events.id')->limit(100)->get(['package_events.id', 'package_events.type', 'metadata', 'package_events.created_at', 'users.name as actor'])->toArray();
 
         return ['package' => $this->resource($package), 'versions' => $versions, 'activity' => $events, 'assignment_ready' => true];
@@ -167,6 +249,9 @@ class PackageCatalog
 
     private function normalize(array $data): array
     {
+        if ($data['type'] === 'topup') {
+            return $this->normalizeTopup($data);
+        }
         $definition = array_intersect_key($data, array_flip(['name', 'code', 'type', 'currency', 'validity_days', 'included_minutes', 'video_limit', 'storage_gib', 'max_video_seconds', 'max_upload_mib', 'concurrency', 'queue_limit', 'retention_days', 'description', 'note']));
         foreach (['validity_days', 'included_minutes', 'video_limit', 'max_video_seconds', 'max_upload_mib', 'concurrency', 'queue_limit', 'retention_days'] as $field) {
             $definition[$field] = isset($data[$field]) ? (int) $data[$field] : null;
@@ -194,14 +279,93 @@ class PackageCatalog
         foreach ($data['features'] ?? [] as $key => $value) {
             $definition['features'][$key] = (bool) $value;
         }
+        $definition['watermark'] = (bool) ($data['watermark'] ?? false);
+        $definition['max_resolution'] = in_array((int) ($data['max_resolution'] ?? 0), [720, 1080], true) ? (int) $data['max_resolution'] : null;
+        $definition['preview_daily_limit'] = isset($data['preview_daily_limit']) && $data['preview_daily_limit'] !== '' ? (int) $data['preview_daily_limit'] : null;
+        // YouTube link imports per day (empty = unlimited, 0 = none); a video kept from a recent import does not count.
+        $definition['youtube_daily_limit'] = isset($data['youtube_daily_limit']) && $data['youtube_daily_limit'] !== '' ? (int) $data['youtube_daily_limit'] : null;
+        if (is_array($data['workflows'] ?? null)) {
+            $workflows = [];
+            $total = 0;
+            $complete = true;
+            foreach (self::WORKFLOWS as $key => $feature) {
+                $rule = is_array($data['workflows'][$key] ?? null) ? $data['workflows'][$key] : [];
+                $access = in_array($rule['access'] ?? null, self::ACCESS, true) ? $rule['access'] : 'locked';
+                $minutes = isset($rule['minutes']) && $rule['minutes'] !== '' ? (int) $rule['minutes'] : null;
+                $workflows[$key] = ['access' => $access, 'minutes' => $minutes,
+                    'max_video_seconds' => isset($rule['max_video_seconds']) && $rule['max_video_seconds'] !== '' ? (int) $rule['max_video_seconds'] : null,
+                    'max_target_seconds' => $key === 'movie' && isset($rule['max_target_seconds']) && $rule['max_target_seconds'] !== '' ? (int) $rule['max_target_seconds'] : null];
+                // The workflow switch is the source of truth for the matching Studio feature flag.
+                $definition['features'][$feature] = $access === 'included';
+                if ($access === 'included') {
+                    $minutes === null ? $complete = false : $total += $minutes;
+                }
+            }
+            $definition['workflows'] = $workflows;
+            // The package-wide allowance is the sum of the workflow allowances (shown on plan cards).
+            $definition['included_minutes'] = $complete && $total > 0 ? $total : null;
+            $definition['included_seconds'] = $definition['included_minutes'] === null ? null : $definition['included_minutes'] * 60;
+        }
 
         return $definition;
+    }
+
+    /** A Top-up adds minutes to one workflow for the rest of the customer's current period. */
+    private function normalizeTopup(array $data): array
+    {
+        $price = isset($data['price']) ? (string) $data['price'] : null;
+        $minor = null;
+        if ($price !== null) {
+            $parts = explode('.', $price);
+            $minor = (int) $parts[0] * 100 + (int) str_pad($parts[1] ?? '', 2, '0');
+        }
+
+        return ['name' => $data['name'], 'code' => $data['code'], 'type' => 'topup', 'currency' => $data['currency'] ?? null,
+            'price_minor' => $minor, 'price' => $minor === null ? null : sprintf('%d.%02d', intdiv($minor, 100), $minor % 100),
+            'topup' => ['workflow' => in_array($data['topup_workflow'] ?? null, array_keys(self::WORKFLOWS), true) ? $data['topup_workflow'] : null,
+                'minutes' => isset($data['topup_minutes']) && $data['topup_minutes'] !== '' ? (int) $data['topup_minutes'] : null],
+            'description' => $data['description'] ?? '', 'note' => $data['note'] ?? ''];
     }
 
     private function validateForPublication(array $definition): void
     {
         $errors = [];
-        foreach (['currency', 'validity_days', 'included_minutes', 'storage_gib', 'max_video_seconds', 'max_upload_mib', 'concurrency', 'queue_limit', 'retention_days'] as $field) {
+        if (($definition['type'] ?? null) === 'topup') {
+            if (! filled($definition['currency'] ?? null)) {
+                $errors['currency'] = 'Complete this field before publishing.';
+            }
+            if (($definition['price_minor'] ?? 0) <= 0) {
+                $errors['price'] = 'A top-up needs a positive price.';
+            }
+            if (! ($definition['topup']['workflow'] ?? null)) {
+                $errors['topup_workflow'] = 'Choose which workflow these minutes are for.';
+            }
+            if (($definition['topup']['minutes'] ?? 0) < 1) {
+                $errors['topup_minutes'] = 'Enter the minutes this top-up adds.';
+            }
+            if ($errors) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            return;
+        }
+        $workflows = self::workflows($definition);
+        $required = isset($definition['workflows']) ? ['currency', 'validity_days', 'storage_gib', 'max_video_seconds', 'max_upload_mib', 'concurrency', 'queue_limit', 'retention_days']
+            : ['currency', 'validity_days', 'included_minutes', 'storage_gib', 'max_video_seconds', 'max_upload_mib', 'concurrency', 'queue_limit', 'retention_days'];
+        foreach ($workflows as $key => $rule) {
+            if ($rule['access'] !== 'included' || ! isset($definition['workflows'])) {
+                continue;
+            }
+            if ($rule['minutes'] === null) {
+                $errors['workflows.'.$key.'.minutes'] = 'Set the minutes included for this workflow.';
+            } elseif (min($rule['max_video_seconds'] ?? PHP_INT_MAX, $definition['max_video_seconds'] ?? PHP_INT_MAX) > $rule['minutes'] * 60) {
+                $errors['workflows.'.$key.'.minutes'] = 'The minutes must cover at least one maximum-length video for this workflow.';
+            }
+            if ($rule['max_video_seconds'] !== null && $rule['max_video_seconds'] > ($definition['max_video_seconds'] ?? 0)) {
+                $errors['workflows.'.$key.'.max_video_seconds'] = 'This cannot exceed the package maximum video duration.';
+            }
+        }
+        foreach ($required as $field) {
             if (! isset($definition[$field]) || $definition[$field] === '') {
                 $errors[$field] = 'Complete this field before publishing.';
             }
@@ -219,18 +383,18 @@ class PackageCatalog
         if (($definition['max_upload_bytes'] ?? 0) > ($definition['storage_bytes'] ?? 0)) {
             $errors['storage_gib'] = 'Customer storage must fit at least one allowed upload.';
         }
-        if (($definition['max_video_seconds'] ?? 0) > ($definition['included_seconds'] ?? 0)) {
+        if (! isset($definition['workflows']) && ($definition['max_video_seconds'] ?? 0) > ($definition['included_seconds'] ?? 0)) {
             $errors['included_minutes'] = 'Included usage must cover at least one maximum-length video.';
         }
         if ($limits['retention_enabled'] && ($definition['retention_days'] ?? 0) > $limits['retention_days']) {
             $errors['retention_days'] = 'This exceeds the system retention ceiling.';
         }
-        $f = array_replace(array_fill_keys(self::FEATURES, false), $definition['features'] ?? []);
+        $f = self::features($definition);
         if (! $f['local'] && ! $f['youtube']) {
             $errors['features.local'] = 'Enable at least one input source.';
         }
-        if (! $f['subs'] && ! $f['dub']) {
-            $errors['features.subs'] = 'Enable at least one processing mode.';
+        if (! $f['subs'] && ! $f['dub'] && ! $f['movie']) {
+            $errors[isset($definition['workflows']) ? 'workflows.subtitles.access' : 'features.subs'] = 'Include at least one workflow.';
         }
         if (! $f['mp4'] && ! $f['srt'] && ! $f['audio']) {
             $errors['features.mp4'] = 'Enable at least one export.';
@@ -238,11 +402,11 @@ class PackageCatalog
         if ($f['subs'] && ! $f['mp4'] && ! $f['srt']) {
             $errors['features.srt'] = 'Subtitles mode requires MP4 or SRT export.';
         }
-        if ($f['dub'] && ! $f['mp4'] && ! $f['audio']) {
-            $errors['features.mp4'] = 'Dubbing requires MP4 or audio export.';
+        if (($f['dub'] || $f['movie']) && ! $f['mp4'] && ! $f['audio']) {
+            $errors['features.mp4'] = 'Narrated recaps require MP4 or audio export.';
         }
-        if (($f['audio'] || $f['voice_preview'] || $f['keep_background']) && ! $f['dub']) {
-            $errors['features.dub'] = 'Enable dubbing for narration audio, voice preview or background separation.';
+        if (($f['audio'] || $f['voice_preview'] || $f['keep_background']) && ! $f['dub'] && ! $f['movie']) {
+            $errors['features.dub'] = 'Enable a narrated recap mode for narration audio, voice preview or background separation.';
         }
         if ($errors) {
             throw ValidationException::withMessages($errors);

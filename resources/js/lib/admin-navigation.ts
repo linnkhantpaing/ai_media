@@ -31,6 +31,7 @@ export const adminNavigation: AdminMenuGroup[] = [
         items: [
             { key: 'jobMonitor', icon: 'jobs', label: { en: 'Job Monitor', my: 'လုပ်ဆောင်မှု စောင့်ကြည့်ရန်', th: 'ติดตามงาน' } },
             { key: 'workerHealth', icon: 'activity', label: { en: 'Worker Health', my: 'Worker အခြေအနေ', th: 'สถานะเวิร์กเกอร์' } },
+            { key: 'scheduledTasks', icon: 'clock', label: { en: 'Scheduled Tasks', my: 'အချိန်ဇယားအလုပ်များ', th: 'งานตามกำหนดเวลา' } },
         ],
     },
     {
@@ -38,6 +39,8 @@ export const adminNavigation: AdminMenuGroup[] = [
         items: [
             { key: 'revenue', icon: 'chart', label: { en: 'Revenue', my: 'ဝင်ငွေ အစီရင်ခံစာ', th: 'รายได้' } },
             { key: 'usageReports', icon: 'activity', label: { en: 'Usage & Processing', my: 'အသုံးပြုမှုနှင့် လုပ်ဆောင်မှု', th: 'การใช้งานและประมวลผล' } },
+            { key: 'profitLoss', icon: 'bar-chart', label: { en: 'Profit & Loss', my: 'အရှုံးအမြတ်', th: 'กำไรขาดทุน' } },
+            { key: 'aiCosts', icon: 'wallet', label: { en: 'AI & Storage Costs', my: 'AI နှင့် Storage ကုန်ကျစရိတ်', th: 'ต้นทุน AI และพื้นที่จัดเก็บ' } },
         ],
     },
     {
@@ -47,6 +50,7 @@ export const adminNavigation: AdminMenuGroup[] = [
             { key: 'defaults', icon: 'layers', label: { en: 'System Project Defaults', my: 'စနစ်၏ ပရောဂျက် မူလသတ်မှတ်ချက်', th: 'ค่าเริ่มต้นโปรเจกต์ของระบบ' } },
             { key: 'storage', icon: 'database', label: { en: 'Storage & Retention', my: 'သိမ်းဆည်းမှုနှင့် ထိန်းသိမ်းကာလ', th: 'พื้นที่เก็บและระยะเวลา' } },
             { key: 'paymentSettings', icon: 'credit-card', label: { en: 'Payment Configuration', my: 'ငွေပေးချေမှု သတ်မှတ်ချက်', th: 'ตั้งค่าการชำระเงิน' } },
+            { key: 'mediaLibrary', icon: 'library', label: { en: 'Media Library', my: 'မီဒီယာ စာကြည့်တိုက်', th: 'คลังสื่อ' } },
             { key: 'generalSettings', icon: 'sliders', label: { en: 'General Settings', my: 'အထွေထွေ သတ်မှတ်ချက်များ', th: 'การตั้งค่าทั่วไป' } },
         ],
     },

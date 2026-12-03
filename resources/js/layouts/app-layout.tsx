@@ -8,10 +8,15 @@ import { LocaleSwitcher } from '@/components/locale-switcher';
 import {PlatformNotice,PlatformSupport} from '@/components/platform-notice';
 import { BrandLogo } from '@/components/brand-logo';
 import { StudioIcon } from '@/components/studio-icon';
+import { InstallAppButton } from '@/components/install-app-guide';
 import { StudioBreadcrumb } from '@/components/studio-breadcrumb';
+import {CustomerQueue} from '@/components/customer-queue';
+import {CustomerSupport} from '@/components/customer-support';
+import {CustomerNotificationBell} from '@/components/customer-notifications';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { navigation, isWorkflow, isLibrary, workflow } from '@/lib/navigation';
 import { useTranslations } from '@/lib/i18n';
+import { useDashboardText } from '@/lib/customer-dashboard-i18n';
 import type { FrameKey, SharedData } from '@/types';
 
 const desktopQuery = '(min-width: 1024px)';
@@ -38,7 +43,7 @@ function Sidebar({ frame, mobile = false, adminArea = false, adminPage = 'dashbo
     adminPage?: string;
     onNavigate: () => void;
 }) {
-    const { auth, links, frameLinks } = usePage<SharedData>().props;
+    const { auth, links, frameLinks, planBadge } = usePage<SharedData>().props;
     const { t } = useTranslations();
     const { t: adminText } = useAdminTranslations();
     const footerTitle = adminArea ? adminText('phase') : t('phaseOne');
@@ -60,6 +65,7 @@ function Sidebar({ frame, mobile = false, adminArea = false, adminPage = 'dashbo
         <div className="studio-brand-row">
             <Link href={links.workspace} className="studio-brand" aria-label="ZATLAN Movie Media" onClick={onNavigate}>
                 <span className="studio-brand-logo"><BrandLogo /></span>
+                <span className="studio-brand-version">Version 1</span>
             </Link>
             {mobile && <button type="button" className="icon-button drawer-close" aria-label={t('closeNavigation')} onClick={onNavigate}><StudioIcon name="close" /></button>}
         </div>
@@ -82,22 +88,46 @@ function Sidebar({ frame, mobile = false, adminArea = false, adminPage = 'dashbo
                 })}
             </div>
         </nav>}
-        <div className="studio-sidebar-footer">
+        {!adminArea && planBadge ? <div className="studio-sidebar-footer"><PlanFooter badge={planBadge} href={frameLinks.myPlan ?? links.workspace} onNavigate={onNavigate} /></div> : <div className="studio-sidebar-footer">
             <div className="studio-footer-row" title={footerTitle}>
                 <span className="studio-footer-icon"><StudioIcon name="shield" /></span>
                 <div><strong>{footerTitle}</strong><small>{t(auth.user?.is_admin ? 'adminAccess' : 'memberAccess')}</small></div>
-                <span className="studio-version">{adminArea ? 'V2' : 'V1'}</span>
             </div>
-        </div>
+        </div>}
     </>;
 }
 
+
+/** Customer sidebar footer: storage used against the plan quota, the plan name and the time left, linking to My Plan. */
+function PlanFooter({ badge, href, onNavigate }: { badge: NonNullable<SharedData['planBadge']>; href: string; onNavigate: () => void }) {
+    const { t, number, language } = useDashboardText();
+    const used = badge.storage?.used ?? 0;
+    const total = badge.storage?.total ?? null;
+    const share = total ? Math.min(100, (used / total) * 100) : 0;
+    const size = (bytes: number) => { const units = ['B', 'KB', 'MB', 'GB', 'TB']; let value = bytes; let unit = 0; while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; } return number(value, value < 10 && unit > 0 ? 2 : 1) + ' ' + units[unit]; };
+    const chip = badge.status === 'none' ? t('sf_noPlan') : badge.type === 'trial' ? t('sf_free') : badge.name ?? t('sf_free');
+    const ends = badge.ends_at ? new Date(badge.ends_at) : null;
+    const hours = ends ? Math.max(0, Math.ceil((ends.getTime() - Date.now()) / 3600000)) : 0;
+    const time = badge.status === 'active' ? (hours < 24 ? t('sf_hours', { n: hours }) : t('daysLeft', { n: badge.days_left })) : badge.status === 'upcoming' ? t('sf_upcoming') : badge.status === 'none' ? t('choosePlan') : t('sf_expired');
+    const date = ends && badge.status === 'active' ? new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' }).format(ends) : null;
+    const tone = share >= 90 ? 'is-full' : share >= 70 ? 'is-high' : '';
+    const state = badge.status === 'active' ? 'active' : badge.name ? 'ended' : 'none';
+    return <Link href={href} className={'studio-footer-row studio-plan-footer is-' + state} title={t('sf_storage') + ' · ' + size(used) + (total ? ' / ' + size(total) : '') + ' · ' + chip + ' · ' + time} onClick={onNavigate}>
+        <span className="studio-footer-icon"><StudioIcon name="database" /></span>
+        <div className="spf-body">
+            <div className="spf-head"><StudioIcon name="database" /><span className="spf-usage"><b>{size(used)}</b>{total !== null && <> / {size(total)}<small> · {number(share, share < 10 ? 2 : 1)}%</small></>}</span><em className={'spf-plan is-' + (badge.type === 'trial' ? 'free' : state)} title={chip}>{badge.type !== 'trial' && badge.status !== 'none' && <StudioIcon name="crown" />}{chip}</em></div>
+            {total !== null && <i className={'spf-bar ' + tone} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share)} aria-label={t('sf_storage')}><b style={{ width: Math.max(share, used > 0 ? 2 : 0) + '%' }} /></i>}
+            <div className="spf-meta">{total !== null && <span>{share >= 100 ? t('sf_full') : t('sf_left', { size: size(Math.max(0, total - used)) })}</span>}<span className={'spf-time is-' + state + (badge.status === 'active' && badge.days_left <= 3 ? ' is-soon' : '')}><StudioIcon name="clock" />{time}{date && <> · {date}</>}</span></div>
+        </div>
+    </Link>;
+}
 
 export default function AppLayout({ children, frame, breadcrumbLabel, area = 'user', adminPage = 'dashboard', onPrimaryAction, primaryActionLabel }: PropsWithChildren<{ frame: FrameKey; breadcrumbLabel?: string; area?: 'user' | 'admin'; adminPage?: string; onPrimaryAction?: () => void; primaryActionLabel?: string }>) {
     const { auth, links, frameLinks, locale, adminLinks } = usePage<SharedData>().props;
     const { t } = useTranslations();
     const { t: adminText } = useAdminTranslations();
     const adminArea = area === 'admin';
+    useEffect(()=>{if(adminArea)return;const previous=document.body.getAttribute('data-fixed-theme');document.body.setAttribute('data-fixed-theme','dark');return()=>{if(previous===null)document.body.removeAttribute('data-fixed-theme');else document.body.setAttribute('data-fixed-theme',previous);};},[adminArea]);
     const sidebarStorage = adminArea ? 'ai-media.admin-sidebar' : 'ai-media.sidebar';
     const [collapsed, setCollapsed] = useState(() => {
         try { return localStorage.getItem(sidebarStorage) === 'collapsed'; } catch { return false; }
@@ -120,7 +150,7 @@ export default function AppLayout({ children, frame, breadcrumbLabel, area = 'us
     }, [frame, adminPage]);
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+            if (adminArea && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
                 event.preventDefault();
                 setDrawer(false);
                 setSearch((value) => !value);
@@ -145,7 +175,7 @@ export default function AppLayout({ children, frame, breadcrumbLabel, area = 'us
             window.removeEventListener('pointerdown', closeDetails);
             window.removeEventListener('resize', resize);
         };
-    }, []);
+    }, [adminArea]);
 
     function toggleNavigation() {
         if (window.matchMedia(desktopQuery).matches) setCollapsed((value) => !value);
@@ -168,17 +198,14 @@ export default function AppLayout({ children, frame, breadcrumbLabel, area = 'us
             <header className="studio-topbar" ref={headerRef}>
                 <button type="button" className="icon-button studio-menu-toggle" aria-label={t(collapsed ? 'expandNavigation' : 'collapseNavigation')} title={t(collapsed ? 'expandNavigation' : 'collapseNavigation')} onClick={toggleNavigation}><StudioIcon name="menu" /></button>
                 <button type="button" className="icon-button studio-mobile-menu" aria-label={t('openNavigation')} aria-haspopup="dialog" aria-expanded={drawer} onClick={toggleNavigation}><StudioIcon name="menu" /></button>
-                <button type="button" className="studio-search-trigger" aria-label={t('searchPages')} aria-haspopup="dialog" onClick={() => setSearch(true)}><StudioIcon name="search" /><span>{t('searchPages')}</span><kbd>Ctrl K</kbd></button>
+                {adminArea && <button type="button" className="studio-search-trigger" aria-label={t('searchPages')} aria-haspopup="dialog" onClick={() => setSearch(true)}><StudioIcon name="search" /><span>{t('searchPages')}</span><kbd>Ctrl K</kbd></button>}
                 <div className="studio-header-controls">
-                    <LocaleSwitcher /><ThemeToggle compact />
-                    {adminArea ? <AdminNotificationBell/> : <details className="studio-header-menu notifications-menu">
-                        <summary className="icon-button" aria-label={t('notifications')} title={t('notifications')}><StudioIcon name="bell" /></summary>
-                        <div className="studio-popover notifications-popover"><p className="popover-heading">{t('notifications')}</p><div className="notification-empty"><StudioIcon name="bell" /><strong>{t('noNotifications')}</strong><p>{t('notificationsDetail')}</p></div></div>
-                    </details>}
-                    {adminArea ? (onPrimaryAction ? <button type="button" className="studio-header-action" onClick={onPrimaryAction}><StudioIcon name="plus" /><span>{primaryActionLabel ?? adminText('users')}</span></button> : <Link href={adminLinks?.users ?? links.workspace} className="studio-header-action"><StudioIcon name="users" /><span>{adminText('users')}</span></Link>) : <Link href={frameLinks.newProject!} className="studio-header-action" title={t('newProject')}><StudioIcon name="plus" /><span>{t('newProject')}</span></Link>}
+                    {adminArea?<><LocaleSwitcher/><ThemeToggle compact/></>:<div className="user-header-communications"><LocaleSwitcher iconOnly/><InstallAppButton/><CustomerQueue/><CustomerSupport/></div>}
+                    {adminArea ? <AdminNotificationBell/> : <CustomerNotificationBell/>}
+                    {adminArea ? (onPrimaryAction ? <button type="button" className="studio-header-action" onClick={onPrimaryAction}><StudioIcon name="plus" /><span>{primaryActionLabel ?? adminText('users')}</span></button> : <Link href={adminLinks?.users ?? links.workspace} className="studio-header-action"><StudioIcon name="users" /><span>{adminText('users')}</span></Link>) : null}
                     <details className="studio-header-menu profile-menu">
                         <summary className="studio-profile" aria-label={t('accountMenu')}>
-                            <span className="studio-avatar">{auth.user?.name.trim().slice(0, 1).toUpperCase() || 'A'}</span>
+                            <span className={'studio-avatar'+(auth.user?.avatar_url?' has-photo':'')}>{auth.user?.avatar_url?<img src={auth.user.avatar_url} alt=""/>:auth.user?.name.trim().slice(0, 1).toUpperCase() || 'A'}</span>
                             <span className="studio-profile-label"><strong>{auth.user?.name}</strong><small>{t(auth.user?.is_admin ? 'adminAccess' : 'memberAccess')}</small></span>
                             <StudioIcon name="chevron" />
                         </summary>

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="glow" cx="200" cy="150" r="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8F7DFF" stop-opacity=".32"/>
+      <stop offset=".55" stop-color="#8F7DFF" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#8F7DFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="floor" cx="200" cy="258" r="120" gradientTransform="matrix(1 0 0 .09 0 234.8)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#05061A" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#05061A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="back" x1="110" y1="70" x2="280" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3A3175"/><stop offset="1" stop-color="#1D1C3F"/>
+    </linearGradient>
+    <linearGradient id="front" x1="140" y1="95" x2="310" y2="215" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2E2A63"/><stop offset="1" stop-color="#17183A"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="160" y1="120" x2="290" y2="195" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8F7DFF" stop-opacity=".28"/><stop offset="1" stop-color="#FF7AD9" stop-opacity=".10"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="230" y1="135" x2="315" y2="215" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B3A6FF"/><stop offset=".55" stop-color="#8F7DFF"/><stop offset="1" stop-color="#FF7AD9"/>
+    </linearGradient>
+    <linearGradient id="handle" x1="300" y1="205" x2="340" y2="248" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6EF0C8"/><stop offset="1" stop-color="#1FA982"/>
+    </linearGradient>
+    <radialGradient id="lens" cx="262" cy="160" r="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".22"/><stop offset="1" stop-color="#8F7DFF" stop-opacity=".10"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#05061A" flood-opacity=".55"/>
+    </filter>
+  </defs>
+
+  <circle cx="200" cy="150" r="150" fill="url(#glow)"/>
+  <ellipse cx="200" cy="258" rx="120" ry="11" fill="url(#floor)"/>
+
+  <!-- back card -->
+  <g transform="rotate(-9 195 135)" filter="url(#soft)">
+    <rect x="105" y="78" width="176" height="112" rx="16" fill="url(#back)"/>
+    <rect x="105.5" y="78.5" width="175" height="111" rx="15.5" stroke="#FFFFFF" stroke-opacity=".10"/>
+    <path d="M186 124l20 12-20 12z" fill="#FFFFFF" fill-opacity=".14"/>
+  </g>
+
+  <!-- front film card -->
+  <g transform="rotate(5 225 155)" filter="url(#soft)">
+    <rect x="138" y="98" width="176" height="114" rx="16" fill="url(#front)"/>
+    <rect x="138.5" y="98.5" width="175" height="113" rx="15.5" stroke="#FFFFFF" stroke-opacity=".12"/>
+    <g fill="#FFFFFF" fill-opacity=".13">
+      <rect x="152" y="106" width="12" height="7" rx="2.5"/><rect x="172" y="106" width="12" height="7" rx="2.5"/><rect x="192" y="106" width="12" height="7" rx="2.5"/><rect x="212" y="106" width="12" height="7" rx="2.5"/><rect x="232" y="106" width="12" height="7" rx="2.5"/><rect x="252" y="106" width="12" height="7" rx="2.5"/><rect x="272" y="106" width="12" height="7" rx="2.5"/><rect x="292" y="106" width="12" height="7" rx="2.5"/>
+      <rect x="152" y="197" width="12" height="7" rx="2.5"/><rect x="172" y="197" width="12" height="7" rx="2.5"/><rect x="192" y="197" width="12" height="7" rx="2.5"/><rect x="212" y="197" width="12" height="7" rx="2.5"/><rect x="232" y="197" width="12" height="7" rx="2.5"/><rect x="252" y="197" width="12" height="7" rx="2.5"/><rect x="272" y="197" width="12" height="7" rx="2.5"/><rect x="292" y="197" width="12" height="7" rx="2.5"/>
+    </g>
+    <rect x="152" y="121" width="148" height="68" rx="10" fill="url(#screen)"/>
+    <rect x="152.75" y="121.75" width="146.5" height="66.5" rx="9.25" stroke="#B3A6FF" stroke-opacity=".45" stroke-width="1.5" stroke-dasharray="6 6"/>
+    <rect x="166" y="136" width="54" height="6" rx="3" fill="#FFFFFF" fill-opacity=".18"/>
+    <rect x="166" y="148" width="34" height="6" rx="3" fill="#FFFFFF" fill-opacity=".11"/>
+  </g>
+
+  <!-- magnifier -->
+  <g filter="url(#soft)">
+    <path d="M298 200l34 34" stroke="url(#handle)" stroke-width="15" stroke-linecap="round"/>
+    <path d="M298 200l8 8" stroke="#0E3B30" stroke-opacity=".35" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="265" cy="167" r="41" fill="url(#lens)"/>
+    <circle cx="265" cy="167" r="41" stroke="url(#ring)" stroke-width="11"/>
+    <path d="M240 150a30 30 0 0 1 22-14" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
+    <!-- sleepy empty face -->
+    <path d="M251 166q4 -4 8 0M271 166q4 -4 8 0" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <path d="M259 181q6 -4 12 0" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- sparkles -->
+  <path d="M98 74c1.6 7 3.4 8.8 10.4 10.4-7 1.6-8.8 3.4-10.4 10.4-1.6-7-3.4-8.8-10.4-10.4 7-1.6 8.8-3.4 10.4-10.4z" fill="#3EE0B0"/>
+  <path d="M334 72c1.2 5.2 2.5 6.5 7.7 7.7-5.2 1.2-6.5 2.5-7.7 7.7-1.2-5.2-2.5-6.5-7.7-7.7 5.2-1.2 6.5-2.5 7.7-7.7z" fill="#FFD36B"/>
+  <path d="M86 196c1 4.2 2 5.2 6.2 6.2-4.2 1-5.2 2-6.2 6.2-1-4.2-2-5.2-6.2-6.2 4.2-1 5.2-2 6.2-6.2z" fill="#B3A6FF"/>
+  <circle cx="352" cy="146" r="3.5" fill="#FF7AD9" fill-opacity=".8"/>
+  <circle cx="128" cy="232" r="3" fill="#3EE0B0" fill-opacity=".7"/>
+  <circle cx="232" cy="52" r="2.5" fill="#B3A6FF" fill-opacity=".8"/>
+  <circle cx="68" cy="132" r="2" fill="#FFD36B" fill-opacity=".7"/>
+</svg>

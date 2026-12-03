@@ -9,6 +9,8 @@ const words = {
     mode: ['Mode', 'ပုံစံ', 'โหมด'], source: ['Source', 'ရင်းမြစ်', 'แหล่งที่มา'],
     allModes: ['Mode: All', 'ပုံစံအားလုံး', 'โหมด: ทั้งหมด'], allSources: ['Source: All', 'ရင်းမြစ်အားလုံး', 'แหล่งที่มา: ทั้งหมด'],
     local: ['Local File', 'စက်ထဲမှဖိုင်', 'ไฟล์จากอุปกรณ์'], youtube: ['YouTube', 'YouTube', 'YouTube'],
+    shorts: ['Shorts Maker', 'Shorts Maker', 'Shorts Maker'], shortsCount: ['{count} shorts', 'Short {count} ခု', '{count} คลิป'], shortsOne: ['1 short', 'Short ၁ ခု', '1 คลิป'],
+    editClips: ['Edit Clips', 'Clip ပြင်ရန်', 'แก้ไขคลิป'], downloadShort: ['Download short {n}', 'Short {n} Download', 'ดาวน์โหลดคลิป {n}'],
     subs: ['Subtitles Only', 'စာတန်းထိုးရန်', 'คำบรรยายเท่านั้น'], dub: ['Full Dub', 'အသံပြန်သွင်းရန်', 'พากย์เต็มรูปแบบ'],
     date: ['Updated date', 'နောက်ဆုံးပြင်ဆင်သည့်ရက်', 'วันที่อัปเดต'], anyTime: ['All Time', 'အချိန်အားလုံး', 'ทุกช่วงเวลา'],
     today: ['Today', 'ယနေ့', 'วันนี้'], week: ['Last 7 days', 'နောက်ဆုံး ၇ ရက်', '7 วันที่ผ่านมา'], custom: ['Custom range', 'ကိုယ်တိုင်ရက်ရွေးရန်', 'กำหนดช่วงวันที่'],

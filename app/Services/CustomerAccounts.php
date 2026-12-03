@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\MediaFailure;
 use App\Models\CustomerAccountEvent;
 use App\Models\CustomerPackageAssignment;
 use App\Models\MediaProject;
@@ -9,11 +10,14 @@ use App\Models\Package;
 use App\Models\PackageVersion;
 use App\Models\User;
 use App\Notifications\CustomerWelcome;
+use App\Services\Media\MediaStorage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -36,7 +40,8 @@ class CustomerAccounts
 
     public function packageOptions(): array
     {
-        return Package::where('status', 'active')->where('published_version', '>', 0)->orderBy('name')->get()
+        // Top-ups add minutes to a plan; they are never assigned as a customer's plan.
+        return Package::where('status', 'active')->where('type', '!=', 'topup')->where('published_version', '>', 0)->orderBy('name')->get()
             ->map(function (Package $package): ?array {
                 $version = PackageVersion::where('package_id', $package->id)->where('number', $package->published_version)->first();
                 if (! $version) {
@@ -77,7 +82,7 @@ class CustomerAccounts
 
         $displayStatus = $user->account_status !== 'active' ? $user->account_status : ($package && ($package['expired'] || $package['ended']) ? 'expired' : ($package && $package['scheduled'] ? 'scheduled' : 'active'));
 
-        return ['display_status' => $displayStatus, 'package' => $package, 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'status' => $user->account_status, 'preferred_locale' => $user->preferred_locale ?? 'en', 'note' => $user->account_note ?? '', 'revision' => $user->account_revision, 'created_at' => $user->created_at?->toIso8601String(), 'updated_at' => $user->updated_at?->toIso8601String(), 'last_login_at' => $user->last_login_at?->toIso8601String(), 'managed' => (bool) $user->managed_account];
+        return ['display_status' => $displayStatus, 'package' => $package, 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'avatar_url' => CustomerProfile::adminAvatarUrl($user->id, $user->avatar_path), 'status' => $user->account_status, 'preferred_locale' => $user->preferred_locale ?? 'en', 'note' => $user->account_note ?? '', 'revision' => $user->account_revision, 'created_at' => $user->created_at?->toIso8601String(), 'updated_at' => $user->updated_at?->toIso8601String(), 'last_login_at' => $user->last_login_at?->toIso8601String(), 'managed' => (bool) $user->managed_account];
     }
 
     public function mailReady(): bool
@@ -174,62 +179,6 @@ class CustomerAccounts
         return $delivery;
     }
 
-    public function upgradePackageFeatures(User $actor, int $id, int $packageId, int $versionNumber, int $revision, string $reason, string $requestId): array
-    {
-        abort_unless($actor->is_admin, 403);
-        $reason = trim($reason);
-        if ($reason === '' || mb_strlen($reason) > 500 || ! Str::isUuid($requestId)) {
-            throw ValidationException::withMessages(['reason' => 'A reason and a valid request ID are required.']);
-        }
-        $fingerprint = $this->fingerprint($actor, ['package_features', $id, $packageId, $versionNumber, $revision, $reason]);
-
-        return Cache::lock('customer:'.$id, 15)->block(5, fn (): array => DB::transaction(function () use ($actor, $id, $packageId, $versionNumber, $revision, $reason, $requestId, $fingerprint): array {
-            $user = $this->customer($id, true);
-            $prior = CustomerAccountEvent::where('operation_key', $requestId)->first();
-            if ($prior) {
-                abort_unless($prior->user_id === $id && hash_equals((string) $prior->fingerprint, $fingerprint), 409);
-
-                return ['customer' => $this->resource($user), 'replayed' => true];
-            }
-            abort_unless($user->account_revision === $revision, 409, 'This account changed. Refresh and try again.');
-            $package = Package::lockForUpdate()->findOrFail($packageId);
-            abort_unless($package->status === 'active' && (int) $package->published_version === $versionNumber, 409, 'The published package changed.');
-            $version = PackageVersion::where('package_id', $packageId)->where('number', $versionNumber)->firstOrFail();
-            $periods = CustomerPackageAssignment::standing()->where('user_id', $id)->where('package_id', $packageId)->whereNull('closed_kind')->where('ends_at', '>', now())->lockForUpdate()->get();
-            abort_if($periods->isEmpty(), 409, 'No current or upcoming period uses this package.');
-            $changes = [];
-            foreach ($periods as $period) {
-                $old = $period->snapshot['definition'];
-                $new = $version->definition;
-                if (array_diff_key($old, ['features' => true]) !== array_diff_key($new, ['features' => true])) {
-                    throw ValidationException::withMessages(['package_version' => 'Only feature additions can be applied here. Prices and allowance terms must be identical.']);
-                }
-                foreach ($old['features'] ?? [] as $key => $enabled) {
-                    if ($enabled && ! ($new['features'][$key] ?? false)) {
-                        throw ValidationException::withMessages(['package_version' => 'This update removes an existing feature. Review the package assignment instead.']);
-                    }
-                }
-                if ((int) $period->snapshot['version'] === $versionNumber && $old === $new) {
-                    continue;
-                }
-                $before = $this->assignmentAudit($period);
-                $snapshot = $period->snapshot;
-                $snapshot['version'] = $versionNumber;
-                $snapshot['definition'] = $new;
-                $period->forceFill(['package_version_id' => $version->id, 'snapshot' => $snapshot])->save();
-                $changes[] = ['before' => $before, 'after' => $this->assignmentAudit($period)];
-            }
-            if ($changes !== []) {
-                $user->account_revision++;
-                $user->save();
-                $this->event($user, $actor, 'edit', ['fields' => ['package_features'], 'reason' => $reason, 'package_change' => $changes[0], 'feature_version_changes' => $changes], $requestId, $fingerprint);
-            }
-            $user->unsetRelation('currentPackageAssignment');
-
-            return ['customer' => $this->resource($user), 'replayed' => false, 'updated_periods' => count($changes)];
-        }));
-    }
-
     public function mutate(User $actor, int $id, array $data, string $action): array
     {
         $fingerprint = $this->fingerprint($actor, [$action, $id, $data]);
@@ -251,6 +200,7 @@ class CustomerAccounts
                 if (isset($data['package_id'])) {
                     $current = $user->currentPackageAssignment()->lockForUpdate()->first();
                     if (! $current || ! $this->assignmentMatches($current, $data)) {
+                        $this->assertCorrectionPackageAllowed($current, (int) $data['package_id']);
                         abort_if(CustomerPackageAssignment::standing()->where('user_id', $user->id)->whereNull('closed_kind')->where('starts_at', '>', now())->when($current, fn ($query) => $query->where('id', '!=', $current->id))->exists(), 409, 'A scheduled period exists. Manage it in Subscriptions before correcting this assignment.');
                         $assignmentData = $this->prepareAssignment($data, $current);
                         $assignment = CustomerPackageAssignment::create([...$assignmentData, 'user_id' => $user->id, 'assigned_by' => $actor->id, 'source' => 'account_correction', 'supersedes_id' => $current?->id, 'allowance_starts_at' => $current?->allowance_starts_at ?? $current?->starts_at]);
@@ -265,6 +215,7 @@ class CustomerAccounts
                 }
             } elseif ($action === 'reset_password') {
                 $user->password = Hash::make($data['password']);
+                app(CustomerNotifications::class)->notify($user->id, 'password_changed', ['by' => 'admin'], 'password:'.$user->id.':admin:'.now()->timestamp);
                 $this->revoke($user);
             } elseif ($action === 'revoke_sessions') {
                 $this->revoke($user);
@@ -286,6 +237,21 @@ class CustomerAccounts
 
             return ['customer' => $this->resource($user->refresh()), 'replayed' => false];
         }));
+    }
+
+    /**
+     * Account corrections may fix the dates of the customer's current package or
+     * move them to a free trial. Granting a different paid package requires an
+     * approved payment, so it is refused here.
+     */
+    private function assertCorrectionPackageAllowed(?CustomerPackageAssignment $current, int $packageId): void
+    {
+        if ($current && $current->package_id === $packageId) {
+            return;
+        }
+        if (Package::whereKey($packageId)->value('type') !== 'trial') {
+            throw ValidationException::withMessages(['package_id' => 'Paid packages are granted only by approving a payment. Use Payments to activate or change a paid package.']);
+        }
     }
 
     private function prepareAssignment(array $data, ?CustomerPackageAssignment $current = null): array
@@ -347,6 +313,87 @@ class CustomerAccounts
     private function assignmentAudit(CustomerPackageAssignment $assignment): array
     {
         return ['assignment_id' => $assignment->id, 'package_id' => $assignment->package_id, 'package_name' => $assignment->snapshot['name'], 'package_version' => $assignment->snapshot['version'], 'starts_at' => $assignment->starts_at->toIso8601String(), 'ends_at' => $assignment->ends_at->toIso8601String()];
+    }
+
+    /**
+     * Permanently deletes a customer: every project file (R2 and local), profile photo, payment
+     * receipts and support attachments, then all of their database rows and the account itself,
+     * so the email address can be used again. Admin accounts can never be deleted here.
+     */
+    public function destroy(User $actor, int $id, array $data): void
+    {
+        abort_unless($actor->is_admin, 403);
+        Cache::lock('customer-account:'.$id, 120)->block(10, function () use ($actor, $id, $data): void {
+            $user = $this->customer($id);
+            abort_unless($user->account_revision === (int) $data['revision'], 409, 'This account changed. Refresh and try again.');
+            if (mb_strtolower(trim((string) ($data['confirm_email'] ?? ''))) !== mb_strtolower($user->email)) {
+                throw ValidationException::withMessages(['confirm_email' => 'Type the customer email exactly to confirm.']);
+            }
+            $projects = MediaProject::where('user_id', $id)->get();
+            if ($projects->contains(fn (MediaProject $project): bool => $project->busy())) {
+                abort(409, 'A video is still processing for this customer. Cancel it or wait until it finishes, then delete again.');
+            }
+
+            // Files first: if storage cannot be cleaned, nothing in the database is removed.
+            foreach ($projects as $project) {
+                try {
+                    app(MediaStorage::class)->discard($project);
+                } catch (MediaFailure) {
+                    abort(503, 'Stored files could not be removed. Check the storage connection and try again.');
+                }
+            }
+            if ($user->avatar_path) {
+                app(CustomerProfile::class)->removeAvatar($user);
+            }
+            $payments = DB::table('payment_transactions')->where('user_id', $id)->pluck('id');
+            $conversations = DB::table('support_conversations')->where('customer_id', $id)->pluck('id');
+            $messages = DB::table('support_messages')->whereIn('conversation_id', $conversations)->pluck('id');
+            $local = Storage::disk('local');
+            foreach ([...DB::table('payment_receipts')->whereIn('payment_transaction_id', $payments)->pluck('path'), ...DB::table('support_attachments')->whereIn('message_id', $messages)->pluck('path')] as $path) {
+                if (is_string($path) && $path !== '') {
+                    $local->delete($path);
+                }
+            }
+
+            DB::transaction(function () use ($user, $id, $projects, $payments, $conversations, $messages): void {
+                $projectIds = $projects->pluck('id');
+                $tasks = DB::table('media_tasks')->whereIn('media_project_id', $projectIds)->pluck('id');
+                DB::table('media_task_events')->whereIn('media_task_id', $tasks)->delete();
+                DB::table('media_task_actions')->whereIn('media_task_id', $tasks)->delete();
+                DB::table('media_tasks')->whereIn('id', $tasks)->delete();
+                DB::table('media_previews')->whereIn('media_project_id', $projectIds)->delete();
+                DB::table('media_files')->whereIn('media_project_id', $projectIds)->delete();
+                DB::table('usage_events')->whereIn('usage_record_id', DB::table('usage_records')->where('user_id', $id)->pluck('id'))->delete();
+                DB::table('usage_records')->where('user_id', $id)->delete();
+                DB::table('usage_credits')->where('user_id', $id)->delete();
+                DB::table('media_projects')->where('user_id', $id)->update(['active_run_id' => null]);
+                DB::table('media_runs')->whereIn('media_project_id', $projectIds)->delete();
+                DB::table('media_projects')->whereIn('id', $projectIds)->delete();
+                DB::table('media_cleanup_previews')->where('user_id', $id)->delete();
+                DB::table('users')->where('id', $id)->update(['default_preset_id' => null]);
+                DB::table('media_presets')->where('user_id', $id)->delete();
+                DB::table('payment_receipts')->whereIn('payment_transaction_id', $payments)->delete();
+                DB::table('payment_refunds')->whereIn('payment_transaction_id', $payments)->delete();
+                DB::table('payment_events')->whereIn('payment_transaction_id', $payments)->delete();
+                DB::table('payment_transactions')->whereIn('id', $payments)->delete();
+                DB::table('support_attachments')->whereIn('message_id', $messages)->delete();
+                DB::table('support_reads')->whereIn('conversation_id', $conversations)->delete();
+                DB::table('support_messages')->whereIn('conversation_id', $conversations)->delete();
+                DB::table('support_conversations')->whereIn('id', $conversations)->delete();
+                $notices = DB::table('admin_notices')->where('customer_id', $id)->pluck('id');
+                DB::table('admin_notice_states')->whereIn('notice_id', $notices)->delete();
+                DB::table('admin_notices')->whereIn('id', $notices)->delete();
+                DB::table('customer_notifications')->where('user_id', $id)->delete();
+                DB::table('customer_account_events')->where('user_id', $id)->delete();
+                DB::table('customer_package_assignments')->where('user_id', $id)->update(['supersedes_id' => null]);
+                DB::table('customer_package_assignments')->where('user_id', $id)->delete();
+                DB::table('sessions')->where('user_id', $id)->delete();
+                DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))->where('email', $user->email)->delete();
+                DB::table('users')->where('id', $id)->where('is_admin', false)->delete();
+            });
+            Cache::forget('admin-notifications-synced');
+            Log::notice('Customer account permanently deleted.', ['customer_id' => $id, 'actor_id' => $actor->id, 'reason' => $data['reason'] ?? null]);
+        });
     }
 
     private function revoke(User $user): void

@@ -10,8 +10,10 @@ use App\Http\Requests\UpdateMediaSettingsRequest;
 use App\Jobs\ImportYouTubeVideo;
 use App\Jobs\InspectMediaProject;
 use App\Jobs\ProcessMediaRun;
+use App\Models\MediaPreset;
 use App\Models\MediaProject;
 use App\Models\MediaRun;
+use App\Services\Media\MediaNarrationFit;
 use App\Services\Media\MediaRunActions;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\MediaStorage;
@@ -20,8 +22,11 @@ use App\Services\Media\ProjectLibrary;
 use App\Services\Media\ProviderSettings;
 use App\Services\Media\StorageSettings;
 use App\Services\Media\YouTubeImports;
+use App\Services\PackageCatalog;
+use App\Services\StudioPreferences;
 use App\Services\UsageLedger;
 use App\Support\MediaSettings;
+use App\Support\StudioTesting;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -73,16 +78,20 @@ class MediaProjectController extends Controller
     public function create(Request $request): Response
     {
         $recent = MediaProject::where('user_id', $request->user()->id)->latest('updated_at')->limit(8)->get();
+        $presetId = $request->query('preset');
+        $preset = is_string($presetId) && ctype_digit($presetId) ? MediaPreset::where('user_id', $request->user()->id)->find((int) $presetId) : null;
 
         return Inertia::render('projects/create', [
             'frame' => 'newProject', 'initialProject' => null,
             'recentProjects' => $recent->map(fn (MediaProject $project) => $this->data($project)),
-            ...$this->common(),
+            ...$this->common($preset),
+            'startPreset' => $preset ? ['id' => $preset->id, 'name' => $preset->name] : null,
         ]);
     }
 
     public function initialize(InitializeMediaProjectRequest $request): JsonResponse
     {
+        $this->requireFeature('local');
         try {
             $project = $this->uploads->initialize($request->user()->id, $request->validated());
         } catch (MediaFailure $failure) {
@@ -94,6 +103,7 @@ class MediaProjectController extends Controller
 
     public function importYouTube(ImportYouTubeVideoRequest $request, YouTubeImports $imports): JsonResponse
     {
+        $this->requireFeature('youtube');
         try {
             $project = $imports->initialize($request->user()->id, $request->validated());
         } catch (MediaFailure $failure) {
@@ -189,11 +199,13 @@ class MediaProjectController extends Controller
             $changes = ['title' => $data['title']];
             if (isset($data['settings'])) {
                 $settings = MediaSettings::normalize($data['settings']);
-                if (($locked->lines ?? []) !== [] && $settings['source_lang'] !== $locked->settings['source_lang']) {
+                if (($locked->lines ?? []) !== [] && array_intersect_key($settings, array_flip(['workflow', 'source_lang', 'narration_lang', 'subtitle_lang', 'target_seconds', 'narration_style', 'story_order', 'spoilers', 'custom_style', 'character_focus', 'instructions'])) != array_intersect_key(MediaSettings::normalize($locked->settings), array_flip(['workflow', 'source_lang', 'narration_lang', 'subtitle_lang', 'target_seconds', 'narration_style', 'story_order', 'spoilers', 'custom_style', 'character_focus', 'instructions']))) {
                     if (! ($data['confirm_reanalysis'] ?? false)) {
                         $this->error('confirm_reanalysis', 409);
                     }
                     $changes['lines'] = [];
+                    $changes['status'] = 'ready';
+                    $changes['active_run_id'] = null;
                 }
                 $changes['settings'] = $settings;
             }
@@ -298,6 +310,7 @@ class MediaProjectController extends Controller
             if ($run->status !== 'awaiting_review') {
                 $this->error('project_busy', 409);
             }
+            app(MediaNarrationFit::class)->requireReady($project);
             $run->forceFill(['provider_revision_id' => app(ProviderSettings::class)->snapshot(), 'phase' => 'generate', 'status' => 'queued', 'settings' => $project->settings, 'stage' => 'rendering', 'progress' => 0, 'lines' => $project->lines, 'error_code' => null])->save();
             app(UsageLedger::class)->reserve($run);
             $project->forceFill(['status' => 'queued', 'error_code' => null])->save();
@@ -313,7 +326,7 @@ class MediaProjectController extends Controller
         try {
             app(MediaRunActions::class)->retry($project);
         } catch (MediaFailure $failure) {
-            $this->error($failure->reason, $failure->reason === 'project_busy' ? 409 : 503);
+            $this->error($failure->reason, in_array($failure->reason, ['project_busy', 'retry_unavailable'], true) ? 409 : 503);
         }
 
         return response()->json(['project' => $this->data($project->fresh())], 202);
@@ -361,6 +374,7 @@ class MediaProjectController extends Controller
             'video' => $project->output_path,
             'audio' => $project->audio_path,
             'subtitles' => $project->subtitle_path,
+            'styledSubtitles' => ($project->metadata['output']['styled'] ?? false) ? preg_replace('/\.srt$/', '.ass', (string) $project->subtitle_path) : null,
             default => null,
         };
         abort_unless($path, 404);
@@ -369,8 +383,8 @@ class MediaProjectController extends Controller
         } catch (MediaFailure) {
             abort(404);
         }
-        if ($kind === 'subtitles' || $request->boolean('download')) {
-            return response()->download($file, (Str::slug($project->title) ?: 'ai-media-recap').($kind === 'subtitles' ? '.srt' : ($kind === 'audio' ? '.'.pathinfo($path, PATHINFO_EXTENSION) : '.mp4')));
+        if (in_array($kind, ['subtitles', 'styledSubtitles'], true) || $request->boolean('download')) {
+            return response()->download($file, (Str::slug($project->title) ?: 'ai-media-recap').($kind === 'styledSubtitles' ? '.ass' : ($kind === 'subtitles' ? '.srt' : ($kind === 'audio' ? '.'.pathinfo($path, PATHINFO_EXTENSION) : '.mp4'))));
         }
 
         return response()->file($file, ['Content-Type' => $kind === 'poster' ? 'image/jpeg' : ($kind === 'source' ? $project->source_mime : ($kind === 'audio' ? (str_ends_with($path, '.mp3') ? 'audio/mpeg' : 'audio/wav') : 'video/mp4'))]);
@@ -401,13 +415,28 @@ class MediaProjectController extends Controller
         }
     }
 
-    private function common(): array
+    private function common(?MediaPreset $preset = null): array
     {
+        $assignment = request()->user()?->currentPackageAssignment;
+        $definition = StudioTesting::enabled() ? [] : ($assignment?->effectiveSnapshot()['definition'] ?? []);
+        $limits = app(StorageSettings::class)->limits();
+
         return [
+            'testingMode' => StudioTesting::enabled(),
+            'features' => $definition === [] ? null : PackageCatalog::features($definition),
+            // Per-workflow access (included / locked / hidden), limits and remaining minutes from the Admin plan.
+            'workflows' => $definition === [] ? null : app(UsageLedger::class)->workflowBalances((int) request()->user()->id, $assignment),
+            'watermark' => (bool) ($definition['watermark'] ?? false),
+            'maxResolution' => in_array((int) ($definition['max_resolution'] ?? 0), [720, 1080], true) ? (int) $definition['max_resolution'] : null,
+            'planActive' => app(UsageLedger::class)->hasProcessingAccess(request()->user()),
+            'billingUrl' => route('account.billing', absolute: false),
+            'studioDefaults' => MediaSettings::defaults((int) request()->user()->id),
+            'personalDefaults' => app(StudioPreferences::class)->overrides(request()->user(), $preset),
+            'dictionaryUrl' => route('media.dictionary.save', absolute: false),
             'runtime' => $this->runtime->capabilities(),
             'presetsUrl' => route('media.presets', absolute: false),
             'storage' => ['disk' => app(StorageSettings::class)->connection()['disk'], 'ready' => app(MediaStorage::class)->ready(), 'used' => app(MediaStorage::class)->reservedBytes(), 'limit' => app(StorageSettings::class)->policy()['budget']],
-            'limits' => ['bytes' => app(StorageSettings::class)->limits()['max_bytes'], 'duration' => app(StorageSettings::class)->limits()['max_duration'], 'chunkBytes' => config('media.chunk_bytes')],
+            'limits' => ['bytes' => min($limits['max_bytes'], $definition['max_upload_bytes'] ?? $limits['max_bytes']), 'duration' => min($limits['max_duration'], $definition['max_video_seconds'] ?? $limits['max_duration']), 'chunkBytes' => config('media.chunk_bytes')],
             'initializeUrl' => route('media.initialize', absolute: false),
             'youtubeImportUrl' => route('media.youtube', absolute: false),
             'resumeUrlTemplate' => route('media.status', ['mediaProject' => 'PROJECT_ID'], absolute: false),
@@ -424,25 +453,41 @@ class MediaProjectController extends Controller
             'allowance' => app(UsageLedger::class)->quote($project),
             'id' => $project->id, 'title' => $project->title, 'filename' => $project->source_name,
             'bytes' => $project->expected_bytes, 'uploadedBytes' => $this->uploads->offset($project),
-            'status' => $project->status, 'errorCode' => $project->error_code,
+            'status' => $project->status, 'errorCode' => $project->error_code, 'sourceProgress' => $project->source_progress,
             'metadata' => $project->metadata, 'settings' => MediaSettings::normalize($project->settings),
+            'scriptRevision' => hash('sha256', json_encode($project->lines ?? [])),
+            'narrationFitReady' => $project->lines && $project->previews()->where('kind', 'fit')->where('status', 'completed')->where('result->ready', true)->where('result->signature', MediaNarrationFit::signature($project, $project->lines, $project->settings))->exists(),
             'lines' => $project->lines ?? [], 'updatedAt' => $project->updated_at->toIso8601String(),
             'storageDisk' => $project->storage_disk, 'fingerprint' => $project->fingerprint,
             'sourceType' => $project->source_type, 'sourceUrl' => $project->source_url,
             'import' => $project->source_type === 'youtube' ? ['stage' => $project->import_stage, 'downloadedBytes' => $project->imported_bytes, 'cancelRequested' => $project->import_cancel_requested] : null,
+            'shorts' => ShortsController::present($project),
             'hasOutput' => (bool) $project->output_path, 'hasAudio' => (bool) $project->audio_path, 'previewBusy' => $preview && in_array($preview->status, ['queued', 'running'], true), 'latestPreview' => $preview ? app(MediaToolsController::class)->data($preview) : null, 'hasSubtitles' => (bool) $project->subtitle_path,
-            'run' => $run ? ['id' => $run->id, 'status' => $run->status, 'phase' => $run->phase, 'stage' => $run->stage, 'progress' => $run->progress, 'stages' => $run->stages ?? [], 'errorCode' => $run->error_code, 'cancelRequested' => $run->cancel_requested] : null,
+            'run' => $run ? ['id' => $run->id, 'status' => $run->status, 'phase' => $run->phase, 'stage' => $run->stage, 'progress' => $run->progress, 'stageProgress' => $run->artifacts['stage_progress'] ?? 0, 'stages' => $run->stages ?? [], 'errorCode' => $run->error_code, 'cancelRequested' => $run->cancel_requested, 'retryAt' => $run->status === 'retry_waiting' ? ($run->artifacts['retry_at'] ?? null) : null,
+                'queue' => app(\App\Services\Media\QueueEstimate::class)->for($run)] : null,
             'links' => [
                 'status' => $link('status'), 'upload' => $link('upload'), 'complete' => $link('complete'),
                 'update' => $link('update'), 'destroy' => $link('destroy'),
                 'uploadPage' => $link('upload.page'), 'setup' => $link('setup'), 'analysis' => $link('analysis'),
-                'start' => $link('start'), 'generate' => $link('generate'), 'script' => $link('script'),
+                'start' => $link('start'), 'generate' => $link('generate'), 'scenes' => $link('scenes'), 'retake' => $link('retake'), 'shorts' => $link('shorts.update'), 'styledSubtitles' => $link('file', ['kind' => 'styledSubtitles']), 'script' => $link('script'),
                 'importRetry' => $link('import.retry'), 'importCancel' => $link('import.cancel'),
                 'retry' => $link('retry'), 'cancel' => $link('cancel'), 'reopen' => $link('reopen'),
                 'source' => $link('file', ['kind' => 'source']), 'poster' => $link('file', ['kind' => 'poster']),
                 'previews' => $link('preview.create'), 'audio' => $link('file', ['kind' => 'audio']), 'video' => $link('file', ['kind' => 'video']), 'subtitles' => $link('file', ['kind' => 'subtitles']),
             ],
         ];
+    }
+
+    /** Reject starting a source type the customer's current package does not include. */
+    private function requireFeature(string $feature): void
+    {
+        if (StudioTesting::enabled()) {
+            return;
+        }
+        $assignment = request()->user()->currentPackageAssignment;
+        if ($assignment && ! PackageCatalog::features($assignment->effectiveSnapshot()['definition'] ?? [])[$feature]) {
+            $this->error('feature_unavailable', 403);
+        }
     }
 
     private function error(string $code, int $status): never

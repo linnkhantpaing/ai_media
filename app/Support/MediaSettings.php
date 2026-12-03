@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\User;
 use App\Services\Media\ProjectDefaults;
+use App\Services\StudioPreferences;
 
 final class MediaSettings
 {
@@ -19,22 +21,64 @@ final class MediaSettings
         'subtitle_color' => '#FFFFFF', 'subtitle_lift' => 0.08, 'max_video_speed' => 1.35,
     ];
 
-    public static function defaults(): array
+    public const STUDIO_DEFAULTS = [
+        'workflow' => 'translate', 'narration_lang' => 'my', 'subtitle_lang' => 'same',
+        'target_seconds' => 600, 'narration_style' => 'standard', 'story_order' => 'chronological',
+        'spoilers' => 'include', 'custom_style' => '', 'character_focus' => '', 'instructions' => '',
+        'name_dictionary' => [], 'voice_delivery' => 'natural', 'voice_pitch' => 0, 'voice_polish' => 'broadcast', 'voice_engine' => 1,
+        'subtitle_font' => 'Padauk', 'subtitle_size' => 0, 'subtitle_bold' => false,
+        'subtitle_outline' => 2, 'subtitle_shadow' => 1, 'subtitle_background' => false,
+        'subtitle_position' => 'bottom', 'subtitle_opacity' => 0.5, 'quality' => 'source', 'fit_script_to_speed' => false,
+        // Shorts Maker
+        'shorts_count' => 1, 'shorts_length' => 'short', 'shorts_framing' => 'smart', 'caption_style' => 'pop', 'caption_lang' => 'original',
+        'caption_title' => true, 'caption_words' => true, 'caption_position' => 'middle', 'caption_color' => '#FFD400', 'caption_size' => 1.0, 'caption_case' => 'upper', 'shorts_cover' => false,
+    ];
+
+    public const CAPTION_STYLES = ['pop', 'karaoke', 'bounce', 'neon', 'marker', 'typewriter', 'comic', 'minimal'];
+
+    /** Clip length ranges in seconds for each Shorts length choice. */
+    public const SHORTS_LENGTHS = ['short' => [15, 30], 'medium' => [30, 60], 'long' => [60, 90]];
+
+    public static function keys(): array
     {
-        return app(ProjectDefaults::class)->resolved();
+        return array_keys([...self::DEFAULTS, ...self::STUDIO_DEFAULTS]);
+    }
+
+    public static function defaults(?int $userId = null): array
+    {
+        $settings = app(ProjectDefaults::class)->resolved();
+        if ($userId !== null) {
+            $user = User::findOrFail($userId);
+            $settings = self::normalize(array_replace($settings, app(StudioPreferences::class)->overrides($user)));
+            $settings['name_dictionary'] = $user->recap_name_dictionary ?? [];
+        }
+        // New projects use Voice Lock and the Recap Classic style; saved projects keep what they had.
+        $settings['voice_engine'] = \App\Services\Media\VoiceDirection::ENGINE;
+        if (($settings['voice_delivery'] ?? 'natural') === 'natural') {
+            $settings['voice_delivery'] = 'recap';
+        }
+
+        return $settings;
     }
 
     public static function normalize(array $settings): array
     {
-        $result = array_replace(self::DEFAULTS, array_intersect_key($settings, self::DEFAULTS));
-        foreach (['review_before_render', 'keep_background', 'burn_subtitles', 'duck_background'] as $key) {
+        $result = array_replace([...self::DEFAULTS, ...self::STUDIO_DEFAULTS], array_intersect_key($settings, [...self::DEFAULTS, ...self::STUDIO_DEFAULTS]));
+        foreach (['review_before_render', 'keep_background', 'burn_subtitles', 'duck_background', 'subtitle_bold', 'subtitle_background', 'fit_script_to_speed', 'caption_title', 'caption_words', 'shorts_cover'] as $key) {
             $result[$key] = filter_var($result[$key], FILTER_VALIDATE_BOOL);
         }
-        foreach (['speech_rate', 'voice_volume', 'background_volume', 'cover_top', 'cover_height', 'subtitle_lift', 'max_video_speed'] as $key) {
+        foreach (['speech_rate', 'voice_volume', 'background_volume', 'cover_top', 'cover_height', 'subtitle_lift', 'max_video_speed', 'voice_pitch', 'subtitle_size', 'subtitle_outline', 'subtitle_shadow', 'subtitle_opacity', 'caption_size'] as $key) {
             $result[$key] = (float) $result[$key];
         }
         if (in_array($result['output'], ['mp3', 'wav'], true) && $result['audio_track'] === 'narration') {
             $result['keep_background'] = false;
+        }
+        $result['target_seconds'] = (int) $result['target_seconds'];
+        $result['voice_engine'] = (int) $result['voice_engine'];
+        $result['shorts_count'] = max(1, min(5, (int) $result['shorts_count']));
+        $result['caption_color'] = strtoupper((string) $result['caption_color']);
+        foreach (['custom_style', 'character_focus', 'instructions'] as $key) {
+            $result[$key] = (string) ($result[$key] ?? '');
         }
         $result['voice_style'] = (string) ($result['voice_style'] ?? '');
         $result['subtitle_color'] = strtoupper($result['subtitle_color']);

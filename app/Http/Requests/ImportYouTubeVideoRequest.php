@@ -28,7 +28,7 @@ class ImportYouTubeVideoRequest extends FormRequest
             'title' => ['nullable', 'string', 'max:250'],
             'url' => ['required', 'string', 'max:2048', function (string $attribute, mixed $value, \Closure $fail): void {
                 if (YouTubeUrl::normalize($value) === null) {
-                    $fail('Enter a valid YouTube video or Shorts URL.');
+                    $fail('Enter a valid YouTube video, Shorts or archive.org link.');
                 }
             }],
         ];

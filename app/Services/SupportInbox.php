@@ -7,8 +7,10 @@ use App\Models\MediaTask;
 use App\Models\PaymentTransaction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +24,12 @@ class SupportInbox
     public const STATUSES = ['open', 'in_progress', 'waiting_customer', 'resolved'];
 
     public const PRIORITIES = ['normal', 'high', 'urgent'];
+
+    /** Messages returned per chat page, newest first, on both Admin and customer sides. */
+    public const PAGE_SIZE = 20;
+
+    /** Maximum messages returned when loading history down to a quoted message. */
+    private const HISTORY_LIMIT = 200;
 
     public function authorize(User $actor, int $id, bool $admin): object
     {
@@ -131,7 +139,7 @@ class SupportInbox
             ->where('m.kind', 'reply')->whereNull('m.deleted_at')->where('m.sender_kind', $admin ? 'customer' : 'admin')->whereRaw('m.id > COALESCE(r.last_message_id,0)');
         $last = DB::table('support_messages as lm')->select('body')->whereColumn('lm.conversation_id', 'c.id')
             ->where('lm.kind', 'reply')->orderByDesc('lm.id')->limit(1);
-        $query->select('c.*', 'u.name', 'u.email')->selectSub($unread, 'unread')->selectSub($last, 'preview')->selectSub((clone $last)->select('sender_kind'), 'preview_sender')->selectSub((clone $last)->select('deleted_at'), 'preview_deleted_at')->orderByDesc('c.id');
+        $query->select('c.*', 'u.name', 'u.email', 'u.avatar_path')->selectSub($unread, 'unread')->selectSub($last, 'preview')->selectSub((clone $last)->select('sender_kind'), 'preview_sender')->selectSub((clone $last)->select('deleted_at'), 'preview_deleted_at')->orderByDesc('c.id');
         $page = min(max(1, (int) ceil($total / 12)), (int) ($filters['page'] ?? 1));
         $records = $admin ? $query->limit(21)->get() : $query->offset(($page - 1) * 12)->limit(12)->get();
         $hasMore = $admin && $records->count() > 20;
@@ -143,7 +151,7 @@ class SupportInbox
         $rows = $records->map(fn ($row) => [
             'id' => $row->id, 'code' => $this->reference($row->id), 'subject' => $row->subject,
             'category' => $row->category, 'priority' => $row->priority, 'status' => $row->status,
-            'customer' => ['id' => $row->customer_id, 'name' => $row->name, 'email' => $row->email],
+            'customer' => ['id' => $row->customer_id, 'name' => $row->name, 'email' => $row->email, 'avatar_url' => CustomerProfile::adminAvatarUrl($row->customer_id, $row->avatar_path)],
             'unread' => (int) $row->unread, 'preview' => mb_substr($row->preview ?? '', 0, 160), 'preview_sender' => $row->preview_sender, 'preview_deleted' => $row->preview_deleted_at !== null,
             'at' => $this->iso($row->last_activity_at), 'waiting_at' => $this->iso($row->last_customer_at),
             'needs_reply' => $row->status !== 'resolved' && $row->last_customer_message_id > ($row->last_admin_reply_id ?? 0),
@@ -160,47 +168,33 @@ class SupportInbox
             'filters' => array_replace(['q' => '', 'category' => '', 'tab' => 'all', 'sort' => 'latest', 'page' => $page], $filters, ['page' => $page])];
     }
 
-    public function detail(User $actor, int $id, bool $admin = true, ?int $before = null, ?int $loadedFrom = null): array
+    /**
+     * One page of a conversation. "before" pages back through history; with
+     * "until" it returns everything down to that message (for reply jumps).
+     * "loaded_from" + "since" report deletions and edits in the loaded window.
+     */
+    public function detail(User $actor, int $id, bool $admin = true, ?int $before = null, ?int $loadedFrom = null, ?int $until = null, ?int $since = null): array
     {
         $c = $this->authorize($actor, $id, $admin);
+        $snapshot = now();
         $query = DB::table('support_messages as m')->leftJoin('users as s', 's.id', '=', 'm.sender_id')->where('m.conversation_id', $id);
         if (! $admin) {
             $query->where('m.kind', '!=', 'note');
         }
-        if ($before) {
-            $query->where('m.id', '<', $before);
-        }
-        $rows = $query->select('m.*', 's.name as sender_name')->orderByDesc('m.id')->limit(61)->get();
-        $hasOlder = $rows->count() > 60;
-        $rows = $rows->take(60)->reverse()->values();
-        $attachments = DB::table('support_attachments')->whereIn('message_id', $rows->whereNull('deleted_at')->pluck('id'))->get()->groupBy('message_id');
+        $query->select('m.*', 's.name as sender_name');
+        [$rows, $hasOlder] = $this->page($query, $before, $until);
         $read = (int) DB::table('support_reads')->where('conversation_id', $id)->where('user_id', $actor->id)->value('last_message_id');
         $customerRead = (int) DB::table('support_reads')->where('conversation_id', $id)->where('user_id', $c->customer_id)->value('last_message_id');
-        $ids = $rows->pluck('reply_to')->filter();
-        $replyQuery = DB::table('support_messages')->where('conversation_id', $id)->whereIn('id', $ids);
-        if (! $admin) {
-            $replyQuery->where('kind', '!=', 'note');
-        }
-        $references = $replyQuery->get(['id', 'body', 'kind', 'deleted_at'])->keyBy('id');
-        $messages = $rows->map(function ($m) use ($actor, $attachments, $admin, $id, $customerRead, $references): array {
-            $reply = $m->reply_to ? $references->get($m->reply_to) : null;
-
-            return ['id' => $m->id, 'kind' => $m->kind, 'sender_kind' => $m->sender_kind, 'sender' => $m->sender_name,
-                'body' => $m->deleted_at ? '' : $m->body, 'deleted' => $m->deleted_at !== null,
-                'can_delete' => $admin && $m->sender_kind === 'admin' && $m->sender_id === $actor->id && $m->kind !== 'event' && $m->deleted_at === null, 'event' => $m->event ? json_decode($m->event, true) : null, 'at' => $this->iso($m->created_at),
-                'request_id' => $m->request_id, 'read_by_customer' => $m->kind === 'reply' && $m->sender_kind === 'admin' && $customerRead >= $m->id,
-                'reply' => ! $m->deleted_at && $reply ? ['id' => $reply->id, 'body' => $reply->deleted_at ? '' : mb_substr($reply->body, 0, 180), 'kind' => $reply->kind, 'deleted' => $reply->deleted_at !== null] : null,
-                'attachments' => ($attachments->get($m->id) ?? collect())->map(fn ($a) => [
-                    'id' => $a->id, 'name' => $a->name, 'mime' => $a->mime, 'bytes' => $a->bytes,
-                    'url' => route($admin ? 'admin.support.attachment' : 'support.attachment', ['conversation' => $id, 'attachment' => $a->id], absolute: false),
-                ])->all()];
-        })->all();
+        $messages = $this->messagePayloads($rows, $actor, $admin, $customerRead);
         $deletedQuery = DB::table('support_messages')->where('conversation_id', $id)->whereNotNull('deleted_at')
             ->whereBetween('id', [$loadedFrom ?? ($rows->first()?->id ?? 0), $rows->last()?->id ?? 0]);
         if (! $admin) {
             $deletedQuery->where('kind', '!=', 'note');
         }
         $deletedIds = $deletedQuery->pluck('id')->map(fn ($value) => (int) $value)->all();
+        $changes = $loadedFrom && $since !== null && $before === null
+            ? $this->changedMessages($query, $loadedFrom, (int) ($rows->last()?->id ?? $loadedFrom), $since, $snapshot)
+            : collect();
         $user = User::findOrFail($c->customer_id);
         $context = $admin ? $this->customerContext($user) : null;
         $related = $this->related($c->customer_id, $c->related_type, $c->related_id, $admin);
@@ -208,9 +202,212 @@ class SupportInbox
         return ['id' => $id, 'code' => $this->reference($id), 'subject' => $c->subject, 'category' => $c->category,
             'status' => $c->status, 'priority' => $c->priority, 'revision' => $c->revision,
             'created_at' => $this->iso($c->created_at), 'last_customer_at' => $this->iso($c->last_customer_at),
-            'customer' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email],
+            'customer' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'avatar_url' => CustomerProfile::adminAvatarUrl($user->id, $user->avatar_path)],
             'messages' => $messages, 'deleted_ids' => $deletedIds, 'has_older' => $hasOlder, 'read_through' => $read,
+            'changes' => $changes->count() > 120 ? [] : $this->messagePayloads($changes, $actor, $admin, $customerRead),
+            'reset' => $changes->count() > 120, 'snapshot' => $snapshot->timestamp,
             'latest_id' => $rows->last()?->id ?? 0, 'context' => $context, 'related' => $related];
+    }
+
+    /**
+     * Newest-first page of messages returned in chronological order.
+     *
+     * @return array{0: Collection<int, object>, 1: bool}
+     */
+    private function page(Builder $query, ?int $before, ?int $until): array
+    {
+        $page = clone $query;
+        if ($before) {
+            $page->where('m.id', '<', $before);
+        }
+        if ($until && $before) {
+            $page->where('m.id', '>=', $until);
+        }
+        $rows = $page->orderByDesc('m.id')->limit($until && $before ? self::HISTORY_LIMIT : self::PAGE_SIZE)->get()->reverse()->values();
+        $hasOlder = $rows->isNotEmpty() && (clone $query)->where('m.id', '<', $rows->first()->id)->exists();
+
+        return [$rows, $hasOlder];
+    }
+
+    /**
+     * Loaded messages edited (or whose quoted message changed) since the client's snapshot.
+     *
+     * @return Collection<int, object>
+     */
+    private function changedMessages(Builder $query, int $from, int $to, int $since, CarbonInterface $snapshot): Collection
+    {
+        $floor = CarbonImmutable::createFromTimestampUTC(min($since, $snapshot->timestamp))->subSeconds(15);
+
+        return (clone $query)->leftJoin('support_messages as quoted', 'quoted.id', '=', 'm.reply_to')
+            ->whereBetween('m.id', [$from, $to])
+            ->where(fn (Builder $items) => $items->where('m.updated_at', '>=', $floor)->orWhere('quoted.updated_at', '>=', $floor))
+            ->orderByDesc('m.id')->limit(121)->get();
+    }
+
+    private function messagePayloads(Collection $rows, User $actor, bool $admin, int $customerRead = 0): array
+    {
+        $attachments = DB::table('support_attachments')->whereIn('message_id', $rows->whereNull('deleted_at')->pluck('id'))->get()->groupBy('message_id');
+        $replyQuery = DB::table('support_messages')->whereIn('id', $rows->pluck('reply_to')->filter())
+            ->whereIn('conversation_id', $rows->pluck('conversation_id')->unique());
+        if (! $admin) {
+            $replyQuery->where('kind', 'reply');
+        }
+        $references = $replyQuery->get(['id', 'conversation_id', 'body', 'kind', 'deleted_at'])->keyBy('id');
+
+        return $rows->map(function ($message) use ($actor, $attachments, $admin, $customerRead, $references): array {
+            $reply = $references->get($message->reply_to);
+            $deleted = $message->deleted_at !== null;
+            $mine = $message->sender_id === $actor->id && $message->sender_kind === ($admin ? 'admin' : 'customer');
+            $edited = ! $deleted && $message->kind !== 'event' && $message->updated_at > $message->created_at;
+
+            return ['id' => $message->id, 'kind' => $message->kind, 'sender_kind' => $message->sender_kind, 'sender' => $message->sender_name,
+                'body' => $deleted ? '' : $message->body, 'deleted' => $deleted, 'edited' => $edited,
+                'edited_at' => $edited ? $this->iso($message->updated_at) : null,
+                'can_delete' => $mine && ! $deleted && $message->kind !== 'event',
+                'can_edit' => $mine && ! $deleted && in_array($message->kind, $admin ? ['reply', 'note'] : ['reply'], true) && filled($message->body),
+                'event' => $message->event ? json_decode($message->event, true) : null, 'at' => $this->iso($message->created_at),
+                'request_id' => $message->request_id,
+                'read_by_customer' => $message->kind === 'reply' && $message->sender_kind === 'admin' && $customerRead >= $message->id,
+                'reply' => ! $deleted && $reply && $reply->conversation_id === $message->conversation_id ? [
+                    'id' => $reply->id, 'body' => $reply->deleted_at ? '' : mb_substr($reply->body, 0, 180),
+                    'kind' => $reply->kind, 'deleted' => $reply->deleted_at !== null,
+                ] : null,
+                'attachments' => ($attachments->get($message->id) ?? collect())->map(fn ($file) => [
+                    'id' => $file->id, 'name' => $file->name, 'mime' => $file->mime, 'bytes' => $file->bytes,
+                    'url' => route($admin ? 'admin.support.attachment' : 'support.attachment', ['conversation' => $message->conversation_id, 'attachment' => $file->id], absolute: false),
+                ])->all()];
+        })->values()->all();
+    }
+
+    private function customerMessages(User $actor): Builder
+    {
+        abort_if($actor->is_admin, 403);
+
+        return DB::table('support_messages as m')
+            ->join('support_conversations as c', 'c.id', '=', 'm.conversation_id')
+            ->where('c.customer_id', $actor->id)->where('m.kind', 'reply');
+    }
+
+    public function customerChatUnread(User $actor): int
+    {
+        abort_if($actor->is_admin, 403);
+
+        return $this->customerMessages($actor)
+            ->leftJoin('support_reads as r', fn ($join) => $join->on('r.conversation_id', '=', 'c.id')->where('r.user_id', $actor->id))
+            ->where('m.sender_kind', 'admin')->whereNull('m.deleted_at')
+            ->whereRaw('m.id > COALESCE(r.last_message_id, 0)')->count();
+    }
+
+    public function customerChat(User $actor, ?int $before, ?int $after, ?int $loadedFrom, ?int $since, ?int $until = null): array
+    {
+        $snapshot = now();
+        $query = $this->customerMessages($actor)->leftJoin('users as s', 's.id', '=', 'm.sender_id')
+            ->select('m.*', 's.name as sender_name');
+        $hasNewer = false;
+        $hasOlder = false;
+        if ($after !== null) {
+            $raw = (clone $query)->where('m.id', '>', $after)->orderBy('m.id')->limit(self::PAGE_SIZE + 1)->get();
+            $hasNewer = $raw->count() > self::PAGE_SIZE;
+            $rows = $raw->take(self::PAGE_SIZE)->values();
+        } else {
+            [$rows, $hasOlder] = $this->page($query, $before, $until);
+        }
+        $changes = $after !== null && $loadedFrom && $since !== null
+            ? $this->changedMessages($query, $loadedFrom, $after, $since, $snapshot)
+            : collect();
+
+        return ['messages' => $this->messagePayloads($rows, $actor, false),
+            'changes' => $changes->count() > 120 ? [] : $this->messagePayloads($changes, $actor, false),
+            'reset' => $changes->count() > 120,
+            'has_older' => $hasOlder,
+            'has_newer' => $hasNewer,
+            'snapshot' => $snapshot->timestamp,
+            'unread' => $this->customerChatUnread($actor)];
+    }
+
+    public function sendCustomerChat(User $actor, array $data, array $files): int
+    {
+        abort_if($actor->is_admin, 403);
+
+        // The customer row serializes initial sends and keeps retries in their original case.
+        return DB::transaction(function () use ($actor, $data, $files): int {
+            User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
+            if ($prior = $this->customerMessages($actor)->where('m.request_id', $data['request_id'])->first(['m.conversation_id'])) {
+                return $this->send($actor, $prior->conversation_id, $data, $files, false);
+            }
+            if (filled($data['reply_to'] ?? null)) {
+                $target = $this->customerMessages($actor)->where('m.id', $data['reply_to'])->value('m.conversation_id');
+                if (! $target) {
+                    throw ValidationException::withMessages(['reply_to' => 'Choose an available message in this chat.']);
+                }
+
+                return $this->send($actor, $target, $data, $files, false);
+            }
+
+            $priorConversation = DB::table('support_conversations')->where('request_id', $data['request_id'])->where('customer_id', $actor->id)->exists();
+            $general = DB::table('support_conversations')->where('customer_id', $actor->id)
+                ->whereNull('related_type')->orderByDesc('id')->value('id');
+
+            if ($general && ! $priorConversation) {
+                return $this->send($actor, $general, $data, $files, false);
+            }
+
+            $id = $this->create($actor, $data + ['subject' => 'Customer support', 'category' => 'general'], $files, false);
+
+            return (int) DB::table('support_messages')->where('conversation_id', $id)->orderBy('id')->value('id');
+        });
+    }
+
+    public function readCustomerChat(User $actor, int $through): int
+    {
+        $visible = $this->customerMessages($actor);
+        abort_unless((clone $visible)->where('m.id', $through)->exists(), 404);
+        $read = $visible->leftJoin('support_reads as r', fn ($join) => $join->on('r.conversation_id', '=', 'c.id')->where('r.user_id', $actor->id))
+            ->where('m.sender_kind', 'admin')->whereNull('m.deleted_at')->where('m.id', '<=', $through)
+            ->whereRaw('m.id > COALESCE(r.last_message_id, 0)')->groupBy('m.conversation_id')
+            ->selectRaw('m.conversation_id, MAX(m.id) as through')->get();
+        foreach ($read as $row) {
+            $this->markRead($actor, (int) $row->conversation_id, (int) $row->through, false);
+        }
+
+        return $this->customerChatUnread($actor);
+    }
+
+    public function changeCustomerMessage(User $actor, int $messageId, ?string $body): void
+    {
+        $message = $this->customerMessages($actor)->where('m.id', $messageId)->first(['m.conversation_id']);
+        abort_unless($message, 404);
+        if ($body === null) {
+            $this->deleteMessage($actor, $message->conversation_id, $messageId, false);
+
+            return;
+        }
+        $this->editMessage($actor, $message->conversation_id, $messageId, $body, false);
+    }
+
+    /**
+     * Edit the sender's own text message. Customers edit their replies; Admins
+     * edit their replies and internal notes. The other side sees it as edited.
+     */
+    public function editMessage(User $actor, int $id, int $messageId, string $body, bool $admin = true): void
+    {
+        $this->authorize($actor, $id, $admin);
+        DB::transaction(function () use ($actor, $id, $messageId, $body, $admin): void {
+            $conversation = DB::table('support_conversations')->where('id', $id)->lockForUpdate()->firstOrFail();
+            $row = DB::table('support_messages')->where('conversation_id', $id)->where('id', $messageId)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            abort_unless($row->sender_kind === ($admin ? 'admin' : 'customer') && $row->sender_id === $actor->id
+                && in_array($row->kind, $admin ? ['reply', 'note'] : ['reply'], true), 403);
+            abort_if($row->deleted_at || blank($row->body), 409);
+            if ($row->body === $body) {
+                return;
+            }
+            $editedAt = max(now()->timestamp, CarbonImmutable::parse($row->created_at, 'UTC')->timestamp + 1);
+            DB::table('support_messages')->where('id', $messageId)->update(['body' => $body, 'updated_at' => CarbonImmutable::createFromTimestampUTC($editedAt)]);
+            DB::table('support_conversations')->where('id', $conversation->id)->update(['revision' => $conversation->revision + 1, 'updated_at' => now()]);
+            app(AuditTrail::class)->record('support', $messageId.':edit:'.($conversation->revision + 1), 'accounts', 'support.message_edited', 'success',
+                $actor->id, 'support', (string) $conversation->id, $this->reference($conversation->id), ['message_id' => $messageId]);
+        });
     }
 
     public function customerContext(User $user): array
@@ -433,14 +630,14 @@ class SupportInbox
         }
     }
 
-    public function deleteMessage(User $actor, int $id, int $messageId): void
+    public function deleteMessage(User $actor, int $id, int $messageId, bool $admin = true): void
     {
-        $this->authorize($actor, $id, true);
-        DB::transaction(function () use ($actor, $id, $messageId): void {
+        $this->authorize($actor, $id, $admin);
+        DB::transaction(function () use ($actor, $id, $messageId, $admin): void {
             $conversation = DB::table('support_conversations')->where('id', $id)->lockForUpdate()->firstOrFail();
             $message = DB::table('support_messages')->where('conversation_id', $id)->where('id', $messageId)->lockForUpdate()->first();
             abort_unless($message, 404);
-            abort_unless($message->sender_kind === 'admin' && $message->sender_id === $actor->id && $message->kind !== 'event', 403);
+            abort_unless($message->sender_kind === ($admin ? 'admin' : 'customer') && $message->sender_id === $actor->id && ($admin ? $message->kind !== 'event' : $message->kind === 'reply'), 403);
             if ($message->deleted_at !== null) {
                 return;
             }

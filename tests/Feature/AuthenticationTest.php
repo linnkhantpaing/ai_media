@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Services\GeneralSettings;
+use App\Notifications\QueuedResetPassword;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -24,7 +27,49 @@ class AuthenticationTest extends TestCase
 
     private function owner(): User
     {
-        return User::factory()->create(['email' => 'owner@example.com', 'password' => 'OwnerPassword!123']);
+        $owner = User::factory()->create(['email' => 'owner@example.com', 'password' => 'OwnerPassword!123']);
+        $this->enableMail();
+
+        return $owner;
+    }
+
+    private function enableMail(bool $enabled = true): void
+    {
+        $settings = app(GeneralSettings::class);
+        $c = $settings->current()['configuration'];
+        $c['smtp'] = ['enabled' => $enabled, 'host' => 'smtp.example.test', 'port' => 587, 'encryption' => 'tls',
+            'username' => '', 'password' => '', 'from_name' => 'ZATLAN', 'from_email' => 'sender@example.test', 'reply_to' => ''];
+        $settings->save([...$c, 'revision' => $settings->current()['revision']], [], User::factory()->create(['is_admin' => true]));
+    }
+
+    public function test_password_recovery_says_when_email_cannot_be_sent_without_revealing_accounts(): void
+    {
+        Notification::fake();
+        $owner = $this->owner();
+        $this->enableMail(false);
+
+        foreach ([$owner->email, 'unknown@example.com'] as $email) {
+            $this->post('/forgot-password', ['email' => $email])->assertSessionHas('status', 'mail_unavailable')->assertSessionHasNoErrors();
+        }
+        Notification::assertNothingSent();
+        $this->assertDatabaseCount('password_reset_tokens', 0);
+    }
+
+    public function test_form_errors_return_to_a_page_reached_by_an_in_app_link(): void
+    {
+        $this->get('/login')->assertOk();
+        $version = (string) app(HandleInertiaRequests::class)->version(request());
+        $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Requested-With' => 'XMLHttpRequest'])
+            ->get('/forgot-password')->assertOk();
+        $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Requested-With' => 'XMLHttpRequest'])
+            ->post('/forgot-password', ['email' => 'not-an-email'])->assertRedirect('/forgot-password');
+    }
+
+    public function test_an_expired_reset_link_offers_a_prefilled_request_for_a_new_one(): void
+    {
+        $this->get('/forgot-password?email=owner%40example.com')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('auth/forgot-password')->where('email', 'owner@example.com'));
+        $this->get('/forgot-password?email=not-an-email')->assertInertia(fn (Assert $page) => $page->where('email', ''));
     }
 
     public function test_guests_are_redirected_to_login_and_can_view_the_login_form(): void
@@ -160,7 +205,7 @@ class AuthenticationTest extends TestCase
         $this->post('/forgot-password', ['email' => $owner->email])
             ->assertSessionHas('status', 'reset_link_sent');
 
-        Notification::assertSentTo($owner, ResetPassword::class);
+        Notification::assertSentTo($owner, QueuedResetPassword::class, fn (QueuedResetPassword $notification): bool => $notification instanceof ShouldQueue && $notification->queue === 'media-inspect');
         $this->post('/forgot-password', ['email' => 'unknown@example.com'])
             ->assertSessionHas('status', 'reset_link_sent')->assertSessionHasNoErrors();
 
@@ -175,7 +220,7 @@ class AuthenticationTest extends TestCase
 
         $this->withHeader('Host', 'untrusted.example')->post('/forgot-password', ['email' => $owner->email]);
 
-        Notification::assertSentTo($owner, ResetPassword::class, function (ResetPassword $notification) use ($owner): bool {
+        Notification::assertSentTo($owner, QueuedResetPassword::class, function (QueuedResetPassword $notification) use ($owner): bool {
             $url = $notification->toMail($owner)->actionUrl;
             $this->assertStringStartsWith('https://media.example.com/reset-password/', $url);
             $this->assertStringNotContainsString('untrusted.example', $url);
@@ -291,5 +336,19 @@ class AuthenticationTest extends TestCase
         $this->assertNotSame('OwnerPassword!123', $owner->password);
         $this->artisan('app:create-owner other@example.com')->assertFailed();
         $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_failed_sign_in_returns_to_the_page_not_an_image_it_loaded(): void
+    {
+        \Illuminate\Support\Facades\Route::middleware('web')->get('/__test-image.png', fn () => response()->file(public_path('favicon.ico')));
+        \Illuminate\Support\Facades\Route::middleware('web')->get('/__test-json', fn () => response()->json(['ok' => true]));
+
+        $this->get(route('login'))->assertOk();
+        $this->get('/__test-image.png')->assertOk();
+        $this->get('/__test-json')->assertOk();
+
+        $this->post(route('login.store'), ['email' => '', 'password' => ''])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email', 'password']);
     }
 }
