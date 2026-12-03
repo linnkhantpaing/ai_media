@@ -97,13 +97,17 @@ class ShortsRenderer
             : $input.'scale='.$width.':'.$height.':force_original_aspect_ratio=increase,crop='.$width.':'.$height.':(iw-'.$width.')*'.($framing === 'smart' ? round($focus, 3) : 0.5).':(ih-'.$height.')/2';
         $fadeOut = max(0, round($length - 0.25, 2));
         $brand ??= BrandPlan::none();
-        $graph = $prefix.$video.',setsar=1,fps=30,ass='.$ass.':fontsdir=fonts,fade=t=in:st=0:d=0.2,fade=t=out:st='.$fadeOut.':d=0.25'.($watermark ? '[marked]' : '[pictured]');
+        // With an end card the clip runs straight into it (no fade to black); the card's background
+        // is the clip's picture before the captions.
+        $card = $brand->hasOutro();
+        $graph = $prefix.$video.',setsar=1,fps=30'.($card ? ',split=2[shortpicture][cardbackdrop];[shortpicture]' : ',').'ass='.$ass.':fontsdir=fonts,fade=t=in:st=0:d=0.2'
+            .($card ? '' : ',fade=t=out:st='.$fadeOut.':d=0.25').($watermark ? '[marked]' : '[pictured]');
         if ($watermark) {
             $logo = (int) round($width * 0.2);
             $graph .= ';[1:v]scale='.$logo.':-2,format=rgba,colorchannelmixer=aa=0.6[logo];[marked][logo]overlay=W-w-'.(int) round($width * 0.04).':H-h-'.(int) round($height * 0.07).':format=auto[pictured]';
         }
 
-        return $graph.';[0:a]aresample=48000,afade=t=in:st=0:d=0.15,afade=t=out:st='.$fadeOut.':d=0.25[sound];'.$brand->finish('[pictured]', '[sound]', $length);
+        return $graph.';[0:a]aresample=48000,afade=t=in:st=0:d=0.15,afade=t=out:st='.$fadeOut.':d=0.25[sound];'.$brand->finish('[pictured]', '[sound]', $length, $card ? '[cardbackdrop]' : null);
     }
 
     /** Display fonts for every caption style, plus Padauk for Burmese. */

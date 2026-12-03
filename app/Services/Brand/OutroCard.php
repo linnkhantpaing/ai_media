@@ -118,14 +118,14 @@ final class OutroCard
                     $dot = max(3, (int) round($this->s * (0.006 + mt_rand(0, 8) / 1000)));
                     $from = [(int) round($cx + cos($angle) * $r), (int) round($markY + sin($angle) * $r * 0.8)];
                     $delay = mt_rand(0, 180);
-                    $script .= $this->event(0, 0, 0.75, '\an5\move('.$from[0].','.$from[1].','.$cx.','.$markY.','.$delay.',650)\1c'.$this->bgr($i % 3 === 0 ? '#FFFFFF' : $accent).'\bord0\shad0\blur1\fad(200,120)\p1', $this->circle($dot));
+                    $script .= $this->event(0, 0, 0.5, '\an5\move('.$from[0].','.$from[1].','.$cx.','.$markY.','.intdiv($delay, 2).',420)\1c'.$this->bgr($i % 3 === 0 ? '#FFFFFF' : $accent).'\bord0\shad0\blur1\fad(200,120)\p1', $this->circle($dot));
                 }
                 $glow = (int) round(max($markH, $this->s * 0.18) * 0.9);
-                $script .= $this->event(0, 0.5, $end, '\an5\pos('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\blur'.round($this->s * 0.05).'\alpha&HFF&\t(0,250,\alpha&H90&)\t(250,900,\alpha&HC8&)\p1', $this->circle($glow));
+                $script .= $this->event(0, 0.35, $end, '\an5\pos('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\blur'.round($this->s * 0.05).'\alpha&HFF&\t(0,250,\alpha&H90&)\t(250,900,\alpha&HC8&)\p1', $this->circle($glow));
                 break;
             case 'neon':
                 $glow = (int) round(max($markH, $this->s * 0.14) * 0.85);
-                $script .= $this->event(0, 0.3, $end, '\an5\pos('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\blur'.round($this->s * 0.06).$this->flicker('\alpha&HB0&').'\p1', $this->circle($glow));
+                $script .= $this->event(0, 0, $end, '\an5\pos('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\blur'.round($this->s * 0.06).$this->flicker('\alpha&HB0&').'\p1', $this->circle($glow));
                 break;
             case 'coming_soon':
                 // A ring of dots turning around the logo.
@@ -136,8 +136,8 @@ final class OutroCard
                     $a = $i / 24 * 2 * M_PI;
                     $path .= $this->circle($dot, (int) round($r + cos($a) * $r), (int) round($r + sin($a) * $r)).' ';
                 }
-                $script .= $this->event(0, 0.2, $end, '\an7\pos('.($cx - $r - $dot).','.($markY - $r - $dot).')\org('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\fad(500,0)\t(0,'.(int) ($end * 1000).',\frz-200)\p1', trim($path));
-                $script .= $this->event(0, 0.2, $end, '\an5\pos('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\blur'.round($this->s * 0.04).'\alpha&HFF&\t(0,600,\alpha&HB8&)\p1', $this->circle((int) round($r * 0.9)));
+                $script .= $this->event(0, 0, $end, '\an7\pos('.($cx - $r - $dot).','.($markY - $r - $dot).')\org('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\fad(500,0)\t(0,'.(int) ($end * 1000).',\frz-200)\p1', trim($path));
+                $script .= $this->event(0, 0, $end, '\an5\pos('.$cx.','.$markY.')\1c'.$this->bgr($accent).'\bord0\shad0\blur'.round($this->s * 0.04).'\alpha&HFF&\t(0,600,\alpha&HB8&)\p1', $this->circle((int) round($r * 0.9)));
                 break;
         }
 
@@ -210,7 +210,7 @@ final class OutroCard
             'whoosh' => 'anoisesrc=c=pink:r=48000:a=0.35:d=0.9,lowpass=f=2600,highpass=f=180,afade=t=in:d=0.45:curve=qsin,afade=t=out:st=0.45:d=0.45:curve=qsin,aformat=channel_layouts=stereo',
             default => "aevalsrc=exprs='0.14*sin(2*PI*880*t)*exp(-5*t)+0.09*sin(2*PI*1318.5*t)*exp(-6*t)|0.14*sin(2*PI*880*t)*exp(-5*t)+0.09*sin(2*PI*1318.5*t)*exp(-6*t)':s=48000:c=stereo:d=2.5",
         };
-        $graph = $effect.',aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,adelay=120|120[brandfx];';
+        $graph = $effect.',aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandfx];';
         $inputs = 2;
         $mix = '[brandquiet][brandfx]';
         if (isset($this->at['buttons'])) {
@@ -284,16 +284,16 @@ final class OutroCard
     private function time(string $part): float
     {
         $schedule = match ($this->template()) {
-            'cinematic' => ['headline' => 0.45, 'subline' => 1.25, 'logo' => 1.5, 'name' => 1.75, 'buttons' => 1.95],
-            'sparkle' => ['logo' => 0.62, 'name' => 0.85, 'headline' => 1.0, 'subline' => 1.45, 'buttons' => 1.65],
-            'neon' => ['logo' => 0.3, 'headline' => 0.55, 'subline' => 1.3, 'name' => 1.45, 'buttons' => 1.65],
-            'glitch' => ['logo' => 0.1, 'headline' => 0.45, 'subline' => 1.0, 'name' => 1.15, 'buttons' => 1.3],
-            'elegant' => ['logo' => 0.15, 'headline' => 0.6, 'line' => 1.1, 'subline' => 1.35, 'name' => 1.5, 'buttons' => 1.75],
-            'coming_soon' => ['logo' => 0.3, 'headline' => 0.6, 'subline' => 1.35, 'name' => 1.55, 'buttons' => 1.75],
-            default => ['logo' => 0.2, 'headline' => 0.45, 'subline' => 0.95, 'progress' => 1.1, 'name' => 1.3, 'buttons' => 1.6],
+            'cinematic' => ['headline' => 0.05, 'subline' => 0.8, 'logo' => 1.0, 'name' => 1.25, 'buttons' => 1.45],
+            'sparkle' => ['logo' => 0.4, 'name' => 0.6, 'headline' => 0.7, 'subline' => 1.1, 'buttons' => 1.3],
+            'neon' => ['logo' => 0.0, 'headline' => 0.1, 'subline' => 0.85, 'name' => 1.0, 'buttons' => 1.2],
+            'glitch' => ['logo' => 0.0, 'headline' => 0.15, 'subline' => 0.65, 'name' => 0.8, 'buttons' => 0.95],
+            'elegant' => ['logo' => 0.0, 'headline' => 0.3, 'line' => 0.75, 'subline' => 0.95, 'name' => 1.1, 'buttons' => 1.3],
+            'coming_soon' => ['logo' => 0.0, 'headline' => 0.25, 'subline' => 0.95, 'name' => 1.15, 'buttons' => 1.35],
+            default => ['logo' => 0.0, 'headline' => 0.15, 'subline' => 0.6, 'progress' => 0.75, 'name' => 0.95, 'buttons' => 1.2],
         };
 
-        return $schedule[$part] ?? 0.5;
+        return $schedule[$part] ?? 0.2;
     }
 
     private function tapTime(): float

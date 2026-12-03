@@ -66,10 +66,11 @@ class MediaRenderer
             $audioChain = $settings['mode'] === 'subs' ? ($this->sourceAudioFilters($lines)[1] ?? null) : null;
             $inputs = ['-i', $source, ...($watermark ? ['-i', resource_path('brand/zatlan-logo.png')] : [])];
             array_push($inputs, ...$brand->inputs($watermark ? 2 : 1));
-            $graph = $this->filters($settings, $project->metadata, $watermark, '[pictured]');
+            // With an end card, the picture is also taken before the subtitles, as the card's background.
+            $graph = $this->filters($settings, $project->metadata, $watermark, '[pictured]', $brand->hasOutro() ? '[cardbackdrop]' : null);
             if ($brand->shapesAudio()) {
                 // Outro card and/or music: the sound is built in the graph too.
-                $graph .= ';[0:a:0]'.($audioChain ?? 'anull').'[sound];'.$brand->finish('[pictured]', '[sound]', $renderDuration);
+                $graph .= ';[0:a:0]'.($audioChain ?? 'anull').'[sound];'.$brand->finish('[pictured]', '[sound]', $renderDuration, $brand->hasOutro() ? '[cardbackdrop]' : null);
                 $map = ['-map', '[v]', '-map', '[a]'];
             } else {
                 $graph .= ';'.$brand->finishVideo('[pictured]');
@@ -447,7 +448,7 @@ class MediaRenderer
         return ['top' => $settings['subtitle_position'] === 'top' ? $reserve : 0, 'bottom' => $settings['subtitle_position'] === 'bottom' ? $reserve : 0, 'avoid' => $watermark ? 'tr' : null];
     }
 
-    private function filters(array $settings, array $metadata, bool $watermark = false, string $output = '[v]'): string
+    private function filters(array $settings, array $metadata, bool $watermark = false, string $output = '[v]', ?string $backdrop = null): string
     {
         [$w, $h] = $this->dimensions($settings, $metadata);
         $filter = '';
@@ -471,7 +472,11 @@ class MediaRenderer
         }
 
         $final = $watermark ? '[marked]' : $output;
-        $filter .= $settings['burn_subtitles'] ? ';[covered]ass=recap.ass:fontsdir=fonts'.$final : ';[covered]null'.$final;
+        if ($backdrop !== null) {
+            $filter .= ';[covered]split=2[coveredpicture]'.$backdrop;
+        }
+        $covered = $backdrop !== null ? '[coveredpicture]' : '[covered]';
+        $filter .= $settings['burn_subtitles'] ? ';'.$covered.'ass=recap.ass:fontsdir=fonts'.$final : ';'.$covered.'null'.$final;
         if ($watermark) {
             // Logo in the top-right corner (subtitles sit at the bottom), ~18% of the shorter side, 60% opacity.
             $width = max(64, (int) (round(min($w, $h) * 0.18 / 2) * 2));

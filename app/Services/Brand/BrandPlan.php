@@ -109,9 +109,10 @@ final class BrandPlan
 
     /**
      * Graph that takes the finished picture ($video) and sound ($audio) of the main part and
-     * produces [v] and [a]. $duration is the main part's length in seconds.
+     * produces [v] and [a]. $duration is the main part's length in seconds. $backdrop (optional)
+     * is the same picture without burned-in subtitles, used under the end card.
      */
-    public function finish(string $video, string $audio, float $duration): string
+    public function finish(string $video, string $audio, float $duration, ?string $backdrop = null): string
     {
         ['w' => $w, 'h' => $h] = $this->frame;
         $parts = [];
@@ -130,6 +131,13 @@ final class BrandPlan
             }
         }
 
+        // $backdrop is the picture before subtitles and captions; without it, the picture before the mark.
+        $clean = $backdrop;
+        if ($this->hasOutro() && $clean === null) {
+            $parts[] = $video.'split=2[brandpicture][brandclean]';
+            $video = '[brandpicture]';
+            $clean = '[brandclean]';
+        }
         $marked = $video;
         if ($this->hasMark()) {
             $marked = '[brandmarked]';
@@ -142,10 +150,10 @@ final class BrandPlan
         if ($this->hasOutro()) {
             $d = $this->card()->seconds();
             $main = round($duration, 3);
-            // The last frame is held: the card is drawn over it (blurred, or under a gradient or image).
-            $parts[] = $marked.'tpad=stop_mode=clone:stop_duration='.($d + 1).',split=2[brandbody][brandtail]';
-            $parts[] = '[brandbody]trim=end='.$main.',setpts=PTS-STARTPTS,format=yuv420p,setsar=1[brandmain]';
-            $parts[] = '[brandtail]trim=start='.$main.':duration='.$d.',setpts=PTS-STARTPTS[brandtailraw]';
+            // The video plays to its last frame, then the card starts at once over that frame
+            // (taken before the mark, so no logo is left over between the video and the card).
+            $parts[] = $marked.'tpad=stop_mode=clone:stop_duration=1,trim=end='.$main.',setpts=PTS-STARTPTS,format=yuv420p,setsar=1[brandmain]';
+            $parts[] = $clean.'tpad=stop_mode=clone:stop_duration='.($d + 1).',trim=start='.$main.':duration='.$d.',setpts=PTS-STARTPTS[brandtailraw]';
             array_push($parts, ...$this->outroParts('[brandtailraw]', $logoForOutro));
             $parts[] = $audio.'aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end='.$main.',apad=whole_dur='.$main.'[brandmainaudio]';
             $parts[] = '[brandmain][brandmainaudio][brandoutro][brandsilence]concat=n=2:v=1:a=1[brandjoined][brandjoinedaudio]';
@@ -205,17 +213,20 @@ final class BrandPlan
         $d = $card->seconds();
         $parts = [];
         $background = $card->background();
+        $ease = ',format=rgba,fade=t=in:st=0:d=0.3:alpha=1';
         if (str_starts_with($background, 'gradient:')) {
             [$from, $to] = OutroTemplates::GRADIENTS[substr($background, 9)];
-            $parts[] = 'gradients=s='.$w.'x'.$h.':r=30:d='.$d.':c0=0x'.ltrim($from, '#').':c1=0x'.ltrim($to, '#').':x0=0:y0=0:x1='.$w.':y1='.$h.':speed=0.004,format=yuv420p,setsar=1[brandgradient]';
+            $parts[] = 'gradients=s='.$w.'x'.$h.':r=30:d='.$d.':c0=0x'.ltrim($from, '#').':c1=0x'.ltrim($to, '#').':x0=0:y0=0:x1='.$w.':y1='.$h.':speed=0.004,setsar=1'.$ease.'[brandgradient]';
             $parts[] = $tail.'[brandgradient]overlay=shortest=1:format=auto[brandbase]';
         } elseif (str_starts_with($background, 'image:') && $this->imageInput !== null) {
             // The customer's image, slowly zooming in (Ken Burns), darkened for the text.
             $parts[] = '['.$this->imageInput.':v]scale='.$w.':'.$h.':force_original_aspect_ratio=increase,crop='.$w.':'.$h.',setsar=1,loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration='.$d
-                .",zoompan=z='1+0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=".$w.'x'.$h.':fps=30,eq=brightness=-0.12,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.35:t=fill,format=yuv420p[brandimage]';
+                .",zoompan=z='1+0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=".$w.'x'.$h.':fps=30,eq=brightness=-0.12,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.35:t=fill'.$ease.'[brandimage]';
             $parts[] = $tail.'[brandimage]overlay=shortest=1:format=auto[brandbase]';
         } else {
-            $parts[] = $tail.'gblur=sigma='.max(8, (int) round(min($w, $h) * 0.025)).',eq=brightness=-0.22:saturation=0.8,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.45:t=fill[brandbase]';
+            $parts[] = $tail.'split=2[brandsharp][brandsoft]';
+            $parts[] = '[brandsoft]gblur=sigma='.max(8, (int) round(min($w, $h) * 0.025)).',eq=brightness=-0.22:saturation=0.8,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.45:t=fill'.$ease.'[brandblurred]';
+            $parts[] = '[brandsharp][brandblurred]overlay=format=auto[brandbase]';
         }
         $parts[] = '[brandbase]vignette=PI/5,ass=outro-back.ass:fontsdir=fonts[brandbackdrop]';
         $backdrop = '[brandbackdrop]';
