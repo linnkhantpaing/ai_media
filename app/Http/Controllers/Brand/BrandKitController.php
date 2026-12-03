@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Brand;
 
 use App\Http\Controllers\Controller;
 use App\Services\Brand\BrandKits;
+use App\Services\Brand\OutroCard;
 use App\Support\MediaSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,11 @@ class BrandKitController extends Controller
         $data = $request->validate([
             'handle' => ['nullable', 'string', 'max:40'],
             'outro_text' => ['nullable', 'string', 'max:80'],
-            'defaults' => ['required', 'array:mark,corner,size,opacity,outro'],
+            'like_label' => ['nullable', 'string', 'max:24'],
+            'follow_label' => ['nullable', 'string', 'max:24'],
+            'defaults' => ['required', 'array:mark,corner,size,opacity,outro,outro_style,outro_color'],
+            'defaults.outro_style' => ['sometimes', Rule::in(OutroCard::STYLES)],
+            'defaults.outro_color' => ['sometimes', 'regex:/^#[a-fA-F0-9]{6}$/'],
             'defaults.mark' => ['required', Rule::in(MediaSettings::BRAND_MARKS)],
             'defaults.corner' => ['required', Rule::in(MediaSettings::BRAND_CORNERS)],
             'defaults.size' => ['required', Rule::in(MediaSettings::BRAND_SIZES)],

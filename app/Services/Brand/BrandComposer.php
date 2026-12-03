@@ -15,6 +15,11 @@ class BrandComposer
 {
     public const OUTRO_LINES = ['my' => 'နောက်ထပ် ဗီဒီယိုများအတွက် Follow လုပ်ထားပါ', 'th' => 'กดติดตามเพื่อดูคลิปใหม่', 'en' => 'Follow for more'];
 
+    /** Default button labels on the end card (the Brand Kit can change them). */
+    public const LIKE = ['my' => 'Like ပေးပါ', 'th' => 'กดไลก์', 'en' => 'Like'];
+
+    public const FOLLOW = ['my' => 'Follow လုပ်ပါ', 'th' => 'กดติดตาม', 'en' => 'Follow'];
+
     public function __construct(private BrandKits $kits, private MusicLibrary $music) {}
 
     /**
@@ -51,6 +56,10 @@ class BrandComposer
             mark: $brand ? $settings['brand_mark'] : 'off', corner: $corner, size: $settings['brand_size'], opacity: (float) $settings['brand_opacity'],
             logo: $logo, logoSize: $logoSize, text: $text !== '' ? $text : null,
             outro: $brand && (bool) $settings['brand_outro'], outroText: trim((string) ($kit?->outro_text ?? '')) ?: (self::OUTRO_LINES[$locale] ?? self::OUTRO_LINES['en']),
+            outroStyle: $settings['brand_outro_style'], outroColor: $settings['brand_outro_color'],
+            likeLabel: trim((string) ($kit?->like_label ?? '')) ?: (self::LIKE[$locale] ?? self::LIKE['en']),
+            followLabel: trim((string) ($kit?->follow_label ?? '')) ?: (self::FOLLOW[$locale] ?? self::FOLLOW['en']),
+            font: is_file(config('media.font_directory').'/Padauk-Regular.ttf') ? config('media.font_directory').'/Padauk-Regular.ttf' : null,
             music: $music, musicVolume: (float) $settings['music_volume'], duck: (bool) $settings['music_duck'],
             frame: ['w' => $w, 'h' => $h, 'margin' => max(12, (int) round(min($w, $h) * 0.035)), 'top' => (int) ($layout['top'] ?? 0), 'bottom' => (int) ($layout['bottom'] ?? 0)],
         );
@@ -58,7 +67,9 @@ class BrandComposer
             file_put_contents($directory.'/brand.ass', $plan->markScript($duration));
         }
         if ($plan->hasOutro()) {
-            file_put_contents($directory.'/outro.ass', $plan->outroScript());
+            $card = $plan->card();
+            file_put_contents($directory.'/outro-back.ass', $card->back());
+            file_put_contents($directory.'/outro.ass', $card->front());
         }
         if ($plan->textMark() || $plan->hasOutro()) {
             $this->fonts($directory);

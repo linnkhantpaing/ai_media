@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\MediaProject;
+use App\Services\Brand\OutroCard;
 use App\Services\Media\MediaBackground;
 use App\Services\Media\VoiceDirection;
 use App\Services\UsageLedger;
@@ -95,6 +96,8 @@ class UpdateMediaSettingsRequest extends FormRequest
             'settings.brand_size' => ['sometimes', Rule::in(MediaSettings::BRAND_SIZES)],
             'settings.brand_opacity' => ['sometimes', 'numeric', 'between:0.1,1'],
             'settings.brand_outro' => ['sometimes', 'boolean'],
+            'settings.brand_outro_style' => ['sometimes', Rule::in(OutroCard::STYLES)],
+            'settings.brand_outro_color' => ['sometimes', 'regex:/^#[a-fA-F0-9]{6}$/'],
             'settings.music_track' => ['sometimes', 'nullable', 'regex:/^[0-9]{0,10}$/'],
             'settings.music_volume' => ['sometimes', 'numeric', 'between:0,1'],
             'settings.music_duck' => ['sometimes', 'boolean'],

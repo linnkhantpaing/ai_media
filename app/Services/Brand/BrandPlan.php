@@ -35,6 +35,11 @@ final class BrandPlan
         public readonly ?string $text = null,
         public readonly bool $outro = false,
         public readonly string $outroText = '',
+        public readonly string $outroStyle = 'pop',
+        public readonly string $outroColor = '#FFD400',
+        public readonly string $likeLabel = 'Like',
+        public readonly string $followLabel = 'Follow',
+        public readonly ?string $font = null,
         public readonly ?string $music = null,
         public readonly float $musicVolume = 0.3,
         public readonly bool $duck = true,
@@ -133,18 +138,26 @@ final class BrandPlan
         $total = $duration;
         if ($this->hasOutro()) {
             $d = self::OUTRO_SECONDS;
-            $outro = 'color=c=0x0B0B0F:s='.$w.'x'.$h.':r=30:d='.$d.',format=rgba[brandcard]';
-            $card = '[brandcard]';
-            if ($logoForOutro !== null) {
-                [$ow, $oh] = $this->fit((int) round(min($w, $h) * 0.26), (int) round($w * 0.6));
-                $outro .= ';'.$logoForOutro.'scale='.$ow.':'.$oh.'[brandoutrologo];[brandcard][brandoutrologo]overlay=x=(W-w)/2:y='.max(0, (int) round($h * 0.40 - $oh / 2)).':format=auto[brandcard2]';
-                $card = '[brandcard2]';
+            $card = $this->card();
+            $main = round($duration, 3);
+            // The last frame is held, blurred and darkened as the card's background.
+            $parts[] = $marked.'tpad=stop_mode=clone:stop_duration='.($d + 1).',split=2[brandbody][brandtail]';
+            $parts[] = '[brandbody]trim=end='.$main.',setpts=PTS-STARTPTS,format=yuv420p,setsar=1[brandmain]';
+            $parts[] = '[brandtail]trim=start='.$main.':duration='.$d.',setpts=PTS-STARTPTS,gblur=sigma='.max(8, (int) round(min($w, $h) * 0.025))
+                .',eq=brightness=-0.22:saturation=0.8,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.5:t=fill,ass=outro-back.ass:fontsdir=fonts[brandbackdrop]';
+            $backdrop = '[brandbackdrop]';
+            if ($logoForOutro !== null && ($box = $card->logoBox())) {
+                [$fadeStart, $fadeLength] = $card->logoFade();
+                [$x, $y] = $card->logoMotion();
+                $parts[] = $logoForOutro.'scale='.$box[0].':'.$box[1].',format=rgba,loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration='.($d + 0.5)
+                    .',fade=t=in:st='.$fadeStart.':d='.$fadeLength.':alpha=1[brandoutrologo]';
+                $parts[] = $backdrop.'[brandoutrologo]overlay=x='.$x.':y='.$y.':eval=frame:shortest=0:eof_action=pass:format=auto[brandcardlogo]';
+                $backdrop = '[brandcardlogo]';
             }
-            $parts[] = $outro;
-            $parts[] = $card.'ass=outro.ass:fontsdir=fonts,fade=t=in:st=0:d=0.4,format=yuv420p,setsar=1[brandoutro]';
-            $parts[] = 'anullsrc=r=48000:cl=stereo,atrim=duration='.$d.',aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandsilence]';
-            $parts[] = $marked.'format=yuv420p,setsar=1[brandmain]';
-            $parts[] = $audio.'aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandmainaudio]';
+            $parts[] = $backdrop.'ass=outro.ass:fontsdir=fonts,format=yuv420p,setsar=1[brandoutro]';
+            $sound = $card->sound();
+            $parts[] = ($sound ?? 'anullsrc=r=48000:cl=stereo,atrim=duration='.$d).',aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandsilence]';
+            $parts[] = $audio.'aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end='.$main.',apad=whole_dur='.$main.'[brandmainaudio]';
             $parts[] = '[brandmain][brandmainaudio][brandoutro][brandsilence]concat=n=2:v=1:a=1[brandjoined][brandjoinedaudio]';
             $finalVideo = '[brandjoined]';
             $finalAudio = '[brandjoinedaudio]';
@@ -215,27 +228,11 @@ final class BrandPlan
         return $script;
     }
 
-    /** Subtitle script for the outro card: channel name and the follow line. */
-    public function outroScript(): string
+    /** The animated end card for this export's frame size. */
+    public function card(): OutroCard
     {
-        ['w' => $w, 'h' => $h] = $this->frame;
-        $short = min($w, $h);
-        $withLogo = $this->logo !== null;
-        $name = (int) round($short * 0.07);
-        $line = (int) round($short * 0.045);
-        $script = $this->assHeader($w, $h)
-            .'Style: Name,Padauk,'.$name.',&H00FFFFFF,&H000000FF,&H00101010,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1'."\n"
-            .'Style: Follow,Padauk,'.$line.',&H0000D4FF,&H000000FF,&H00101010,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1'."\n\n"
-            ."[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
-        $end = self::assTime(self::OUTRO_SECONDS + 1);
-        if (($this->text ?? '') !== '') {
-            $script .= 'Dialogue: 0,0:00:00.00,'.$end.',Name,,0,0,0,,{\pos('.(int) round($w / 2).','.(int) round($h * ($withLogo ? 0.62 : 0.45)).')}'.self::assText((string) $this->text)."\n";
-        }
-        if (trim($this->outroText) !== '') {
-            $script .= 'Dialogue: 0,0:00:00.30,'.$end.',Follow,,0,0,0,,{\pos('.(int) round($w / 2).','.(int) round($h * ($withLogo ? 0.72 : 0.57)).')\fad(300,0)}'.self::assText($this->outroText)."\n";
-        }
-
-        return $script;
+        return new OutroCard(in_array($this->outroStyle, OutroCard::STYLES, true) ? $this->outroStyle : 'pop', $this->frame['w'], $this->frame['h'],
+            $this->logo !== null ? $this->logoSize : null, trim((string) $this->text), trim($this->outroText), $this->likeLabel, $this->followLabel, $this->outroColor, $this->font);
     }
 
     /** @return list<array{0: float, 1: float, 2: string}> */

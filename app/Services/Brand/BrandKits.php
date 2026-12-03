@@ -21,7 +21,7 @@ class BrandKits
 {
     public const LOGO_MAX_SIDE = 1024;
 
-    public const DEFAULTS = ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => false];
+    public const DEFAULTS = ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => false, 'outro_style' => 'pop', 'outro_color' => '#FFD400'];
 
     public function __construct(private SharedAssets $assets) {}
 
@@ -36,7 +36,9 @@ class BrandKits
 
         return [
             'logo' => $kit?->logo_path ? ['url' => route('settings.brand.logo', ['v' => substr(md5($kit->logo_path), 0, 10)], absolute: false), 'width' => $kit->logo_width, 'height' => $kit->logo_height] : null,
-            'handle' => $kit?->handle ?? '', 'outro_text' => $kit?->outro_text ?? '',
+            'handle' => $kit?->handle ?? '', 'outro_text' => $kit?->outro_text ?? '', 'like_label' => $kit?->like_label ?? '', 'follow_label' => $kit?->follow_label ?? '',
+            'placeholders' => ['outro_text' => BrandComposer::OUTRO_LINES[$locale = (string) ($user->preferred_locale ?? 'en')] ?? BrandComposer::OUTRO_LINES['en'],
+                'like_label' => BrandComposer::LIKE[$locale] ?? BrandComposer::LIKE['en'], 'follow_label' => BrandComposer::FOLLOW[$locale] ?? BrandComposer::FOLLOW['en']],
             'defaults' => self::defaults($kit?->defaults),
         ];
     }
@@ -51,6 +53,8 @@ class BrandKits
             'size' => in_array($stored['size'] ?? null, MediaSettings::BRAND_SIZES, true) ? $stored['size'] : self::DEFAULTS['size'],
             'opacity' => isset($stored['opacity']) && is_numeric($stored['opacity']) ? max(0.1, min(1, (float) $stored['opacity'])) : self::DEFAULTS['opacity'],
             'outro' => (bool) ($stored['outro'] ?? self::DEFAULTS['outro']),
+            'outro_style' => in_array($stored['outro_style'] ?? null, OutroCard::STYLES, true) ? $stored['outro_style'] : self::DEFAULTS['outro_style'],
+            'outro_color' => preg_match('/^#[0-9A-Fa-f]{6}$/', (string) ($stored['outro_color'] ?? '')) ? strtoupper($stored['outro_color']) : self::DEFAULTS['outro_color'],
         ];
     }
 
@@ -63,7 +67,8 @@ class BrandKits
         }
         $defaults = self::defaults($kit->defaults);
 
-        return ['brand_mark' => $defaults['mark'], 'brand_corner' => $defaults['corner'], 'brand_size' => $defaults['size'], 'brand_opacity' => $defaults['opacity'], 'brand_outro' => $defaults['outro']];
+        return ['brand_mark' => $defaults['mark'], 'brand_corner' => $defaults['corner'], 'brand_size' => $defaults['size'], 'brand_opacity' => $defaults['opacity'], 'brand_outro' => $defaults['outro'],
+            'brand_outro_style' => $defaults['outro_style'], 'brand_outro_color' => $defaults['outro_color']];
     }
 
     public function save(User $user, array $data): void
@@ -72,6 +77,8 @@ class BrandKits
         $kit->forceFill([
             'handle' => trim((string) ($data['handle'] ?? '')) ?: null,
             'outro_text' => trim((string) ($data['outro_text'] ?? '')) ?: null,
+            'like_label' => trim((string) ($data['like_label'] ?? '')) ?: null,
+            'follow_label' => trim((string) ($data['follow_label'] ?? '')) ?: null,
             'defaults' => self::defaults($data['defaults'] ?? []),
         ])->save();
     }

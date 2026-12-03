@@ -17,6 +17,7 @@ use App\Services\Brand\BrandComposer;
 use App\Services\Brand\BrandKits;
 use App\Services\Brand\BrandPlan;
 use App\Services\Brand\MusicLibrary;
+use App\Services\Brand\OutroCard;
 use App\Services\Brand\PostKits;
 use App\Services\Media\GeminiClient;
 use App\Services\Media\MediaRenderer;
@@ -300,5 +301,39 @@ class BrandPostKitTest extends TestCase
         $this->actingAs($this->customer, 'web')->get('/media/music/'.$track->id)->assertNotFound();
         $this->actingAs($admin, 'admin')->deleteJson('/admin/settings/music/'.$track->id)->assertOk()->assertJsonPath('tracks', []);
         $this->assertFalse(Storage::disk('local')->exists($track->path));
+    }
+
+    public function test_the_animated_end_card_has_its_buttons_motion_and_sound_per_style(): void
+    {
+        $card = fn (string $style, ?array $logo = [300, 300]) => new OutroCard($style, 1920, 1080, $logo, '@ZinRecap', 'Follow for more', 'Like ပေးပါ', 'Follow လုပ်ပါ', '#34E0A1');
+        $pop = $card('pop');
+        $front = $pop->front();
+        foreach (['@ZinRecap', 'Follow for more', 'Like ပေးပါ', 'Follow လုပ်ပါ', '\t(', '\p1'] as $part) {
+            $this->assertStringContainsString($part, $front);
+        }
+        // The accent colour is written as ASS &HBBGGRR& and the Like heart turns red when tapped.
+        $this->assertStringContainsString('&HA1E034&', $front);
+        $this->assertStringContainsString('&H5C3BFF&', $front);
+        $this->assertStringContainsString('\fscx108', $pop->back());
+        $this->assertStringContainsString('pow(max(0,1-(t-0.15)/0.55),3)', $pop->logoMotion()[1]);
+        $this->assertStringContainsString('aevalsrc', (string) $pop->sound());
+        $this->assertStringContainsString('anullsrc=r=48000:cl=stereo,atrim=duration=3', (string) $pop->sound());
+
+        $minimal = $card('minimal');
+        $this->assertNull($minimal->sound());
+        $this->assertStringNotContainsString('Like ပေးပါ', $minimal->front());
+        $this->assertStringNotContainsString('Dialogue:', $minimal->back());
+        $this->assertStringStartsWith("'", $card('slide')->logoMotion()[0]);
+        // Without a logo, a monogram of the channel name takes its place.
+        $this->assertStringContainsString('}Z', $card('glow', null)->front());
+        $this->assertNull($card('glow', null)->logoBox());
+
+        // Brand Kit keeps the button labels and the default style and colour for new projects.
+        $this->actingAs($this->customer);
+        $this->putJson('/settings/brand', ['handle' => '@Zin', 'like_label' => 'Like ❤', 'follow_label' => 'Sub', 'defaults' => ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => true, 'outro_style' => 'glow', 'outro_color' => '#34e0a1']])
+            ->assertOk()->assertJsonPath('brand.like_label', 'Like ❤')->assertJsonPath('brand.defaults.outro_color', '#34E0A1')->assertJsonPath('brand.placeholders.follow_label', 'Follow လုပ်ပါ');
+        $defaults = MediaSettings::defaults($this->customer->id);
+        $this->assertSame(['glow', '#34E0A1'], [$defaults['brand_outro_style'], $defaults['brand_outro_color']]);
+        $this->putJson('/settings/brand', ['defaults' => ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => true, 'outro_style' => 'spin']])->assertUnprocessable();
     }
 }
