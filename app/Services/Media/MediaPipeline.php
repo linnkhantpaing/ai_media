@@ -5,6 +5,7 @@ namespace App\Services\Media;
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
 use App\Models\MediaRun;
+use App\Services\Brand\PostKits;
 use App\Services\UsageLedger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -189,6 +190,7 @@ class MediaPipeline
             app(RetentionCleanup::class)->published($project);
             app(UsageLedger::class)->settle($current);
         });
+        $this->afterExport($run);
     }
 
     /** Shorts export: every included clip becomes its own MP4 with a poster; the first clip is the project video. */
@@ -228,6 +230,20 @@ class MediaPipeline
             app(RetentionCleanup::class)->published($project);
             app(UsageLedger::class)->settle($current);
         });
+        $this->afterExport($run);
+    }
+
+    /** Post captions are written in the background once the export is saved; a failure there never affects the video. */
+    private function afterExport(MediaRun $run): void
+    {
+        try {
+            $project = MediaProject::find($run->media_project_id);
+            if ($project && $project->status === 'completed') {
+                app(PostKits::class)->queueAfterExport($project, $run);
+            }
+        } catch (\Throwable $error) {
+            report($error);
+        }
     }
 
     private function cancelled(MediaRun $run): bool

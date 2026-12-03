@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\JobMonitorController;
 use App\Http\Controllers\Admin\MediaLibraryController;
+use App\Http\Controllers\Admin\MusicLibraryController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentController;
@@ -131,6 +132,15 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
                 Route::post('/imports/resume', 'resumeImports')->name('resume');
                 Route::post('/test', 'test')->name('test');
                 Route::post('/lookup', 'lookup')->name('lookup');
+            });
+        });
+        Route::prefix('settings/music')->name('music.')->controller(MusicLibraryController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{track}/file', 'file')->whereNumber('track')->name('file');
+            Route::middleware('throttle:30,1')->group(function (): void {
+                Route::post('/', 'upload')->name('upload');
+                Route::patch('/{track}', 'update')->whereNumber('track')->name('update');
+                Route::delete('/{track}', 'destroy')->whereNumber('track')->name('destroy');
             });
         });
         Route::get('/settings/defaults', [ProjectDefaultsController::class, 'show'])->name('settings.defaults');

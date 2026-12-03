@@ -3,7 +3,10 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\Brand\BrandKits;
+use App\Services\Brand\OutroCard;
 use App\Services\Media\ProjectDefaults;
+use App\Services\Media\VoiceDirection;
 use App\Services\StudioPreferences;
 
 final class MediaSettings
@@ -32,7 +35,16 @@ final class MediaSettings
         // Shorts Maker
         'shorts_count' => 1, 'shorts_length' => 'short', 'shorts_framing' => 'smart', 'caption_style' => 'pop', 'caption_lang' => 'original',
         'caption_title' => true, 'caption_words' => true, 'caption_position' => 'middle', 'caption_color' => '#FFD400', 'caption_size' => 1.0, 'caption_case' => 'upper', 'shorts_cover' => false,
+        // Brand Kit mark, outro card and background music (MP4 exports; plan features brand_logo / music).
+        'brand_mark' => 'off', 'brand_corner' => 'tr', 'brand_size' => 'm', 'brand_opacity' => 0.8, 'brand_outro' => false, 'brand_outro_design' => [],
+        'music_track' => '', 'music_volume' => 0.25, 'music_duck' => true,
     ];
+
+    public const BRAND_MARKS = ['off', 'corner', 'center', 'moving'];
+
+    public const BRAND_CORNERS = ['tl', 'tr', 'bl', 'br'];
+
+    public const BRAND_SIZES = ['s', 'm', 'l'];
 
     public const CAPTION_STYLES = ['pop', 'karaoke', 'bounce', 'neon', 'marker', 'typewriter', 'comic', 'minimal'];
 
@@ -51,9 +63,11 @@ final class MediaSettings
             $user = User::findOrFail($userId);
             $settings = self::normalize(array_replace($settings, app(StudioPreferences::class)->overrides($user)));
             $settings['name_dictionary'] = $user->recap_name_dictionary ?? [];
+            // New projects start with the customer's Brand Kit choices.
+            $settings = [...$settings, ...app(BrandKits::class)->projectDefaults($user)];
         }
         // New projects use Voice Lock and the Recap Classic style; saved projects keep what they had.
-        $settings['voice_engine'] = \App\Services\Media\VoiceDirection::ENGINE;
+        $settings['voice_engine'] = VoiceDirection::ENGINE;
         if (($settings['voice_delivery'] ?? 'natural') === 'natural') {
             $settings['voice_delivery'] = 'recap';
         }
@@ -64,10 +78,10 @@ final class MediaSettings
     public static function normalize(array $settings): array
     {
         $result = array_replace([...self::DEFAULTS, ...self::STUDIO_DEFAULTS], array_intersect_key($settings, [...self::DEFAULTS, ...self::STUDIO_DEFAULTS]));
-        foreach (['review_before_render', 'keep_background', 'burn_subtitles', 'duck_background', 'subtitle_bold', 'subtitle_background', 'fit_script_to_speed', 'caption_title', 'caption_words', 'shorts_cover'] as $key) {
+        foreach (['review_before_render', 'keep_background', 'burn_subtitles', 'duck_background', 'subtitle_bold', 'subtitle_background', 'fit_script_to_speed', 'caption_title', 'caption_words', 'shorts_cover', 'brand_outro', 'music_duck'] as $key) {
             $result[$key] = filter_var($result[$key], FILTER_VALIDATE_BOOL);
         }
-        foreach (['speech_rate', 'voice_volume', 'background_volume', 'cover_top', 'cover_height', 'subtitle_lift', 'max_video_speed', 'voice_pitch', 'subtitle_size', 'subtitle_outline', 'subtitle_shadow', 'subtitle_opacity', 'caption_size'] as $key) {
+        foreach (['speech_rate', 'voice_volume', 'background_volume', 'cover_top', 'cover_height', 'subtitle_lift', 'max_video_speed', 'voice_pitch', 'subtitle_size', 'subtitle_outline', 'subtitle_shadow', 'subtitle_opacity', 'caption_size', 'brand_opacity', 'music_volume'] as $key) {
             $result[$key] = (float) $result[$key];
         }
         if (in_array($result['output'], ['mp3', 'wav'], true) && $result['audio_track'] === 'narration') {
@@ -80,6 +94,13 @@ final class MediaSettings
         foreach (['custom_style', 'character_focus', 'instructions'] as $key) {
             $result[$key] = (string) ($result[$key] ?? '');
         }
+        $result['brand_mark'] = in_array($result['brand_mark'], self::BRAND_MARKS, true) ? $result['brand_mark'] : 'off';
+        $result['brand_corner'] = in_array($result['brand_corner'], self::BRAND_CORNERS, true) ? $result['brand_corner'] : 'tr';
+        $result['brand_size'] = in_array($result['brand_size'], self::BRAND_SIZES, true) ? $result['brand_size'] : 'm';
+        $result['brand_opacity'] = max(0.1, min(1, $result['brand_opacity']));
+        $result['music_volume'] = max(0, min(1, $result['music_volume']));
+        $result['brand_outro_design'] = \App\Services\Brand\OutroTemplates::normalize($result['brand_outro_design']);
+        $result['music_track'] = preg_match('/^[0-9]{1,10}$/', (string) $result['music_track']) ? (string) $result['music_track'] : '';
         $result['voice_style'] = (string) ($result['voice_style'] ?? '');
         $result['subtitle_color'] = strtoupper($result['subtitle_color']);
 

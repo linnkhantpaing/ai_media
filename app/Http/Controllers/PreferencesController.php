@@ -235,6 +235,7 @@ class PreferencesController extends Controller
             'dictionary' => $user->recap_name_dictionary ?? [],
             'presets' => $this->preferences->presets($user),
             'features' => $this->preferences->features($user),
+            'billingUrl' => route('account.billing', absolute: false),
             'voices' => config('media.voices'),
             'voiceSampleReady' => app(ProviderSettings::class)->ready(),
             'limits' => ['presets' => StudioPreferences::MAX_PRESETS, 'dictionary' => NameDictionary::MAX_ENTRIES],

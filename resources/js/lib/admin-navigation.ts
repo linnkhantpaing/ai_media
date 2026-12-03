@@ -51,6 +51,7 @@ export const adminNavigation: AdminMenuGroup[] = [
             { key: 'storage', icon: 'database', label: { en: 'Storage & Retention', my: 'သိမ်းဆည်းမှုနှင့် ထိန်းသိမ်းကာလ', th: 'พื้นที่เก็บและระยะเวลา' } },
             { key: 'paymentSettings', icon: 'credit-card', label: { en: 'Payment Configuration', my: 'ငွေပေးချေမှု သတ်မှတ်ချက်', th: 'ตั้งค่าการชำระเงิน' } },
             { key: 'mediaLibrary', icon: 'library', label: { en: 'Media Library', my: 'မီဒီယာ စာကြည့်တိုက်', th: 'คลังสื่อ' } },
+            { key: 'music', icon: 'headphones', label: { en: 'Background Music', my: 'နောက်ခံ တေးဂီတ', th: 'เพลงประกอบ' } },
             { key: 'generalSettings', icon: 'sliders', label: { en: 'General Settings', my: 'အထွေထွေ သတ်မှတ်ချက်များ', th: 'การตั้งค่าทั่วไป' } },
         ],
     },

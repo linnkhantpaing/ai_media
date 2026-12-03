@@ -20,6 +20,7 @@ export type PreferencesData={
  presets:PreferencePreset[];
  /** Package features, or null when no package restricts the account. */
  features:Record<string,boolean>|null;
+ billingUrl?:string;
  voices:string[];
  voiceSampleReady:boolean;
  limits:{presets:number;dictionary:number};

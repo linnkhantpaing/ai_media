@@ -180,3 +180,11 @@ Object.assign(words,{
  'Google AI daily limit reached. Your progress is saved and continues automatically after the daily reset, at about':['Google AI ၏ တစ်ရက်စာ ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ လုပ်ပြီးသမျှ သိမ်းထားပြီး ကန့်သတ်ချက် ပြန်စချိန်တွင် အလိုအလျောက် ဆက်လုပ်ပါမည် — ခန့်မှန်း','ถึงขีดจำกัดรายวันของ Google AI แล้ว ความคืบหน้าถูกบันทึกไว้และจะทำต่ออัตโนมัติหลังรีเซ็ต ประมาณ'],
 });
 Object.assign(words,{'Waiting in line':['တန်းစီ စောင့်နေသည်','กำลังรอคิว'],'starts in about':['ခန့်မှန်း စမည့်အချိန်','จะเริ่มในอีกประมาณ'],'min':['မိနစ်','นาที']});
+
+Object.assign(words,{
+ 'Your video is ready!':['ဗီဒီယို အသင့်ဖြစ်ပါပြီ!','วิดีโอของคุณพร้อมแล้ว!'],
+ 'Your audio is ready!':['အသံဖိုင် အသင့်ဖြစ်ပါပြီ!','ไฟล์เสียงของคุณพร้อมแล้ว!'],
+ 'Your subtitles are ready!':['စာတန်းဖိုင် အသင့်ဖြစ်ပါပြီ!','คำบรรยายของคุณพร้อมแล้ว!'],
+ 'Download it, or copy the post captions below.':['Download လုပ်ပါ၊ သို့မဟုတ် အောက်က Post စာသားများကို copy ကူးပါ။','ดาวน์โหลด หรือคัดลอกแคปชันโพสต์ด้านล่าง'],
+ 'Download MP4':['MP4 Download','ดาวน์โหลด MP4'],'Download':['Download','ดาวน์โหลด'],'Watch':['ကြည့်ရန်','ดู'],
+});

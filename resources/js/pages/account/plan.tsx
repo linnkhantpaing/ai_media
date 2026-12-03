@@ -20,6 +20,7 @@ const groups:{label:PlanWord;icon:IconName;items:PlanWord[]}[]=[
  {label:'export',icon:'download',items:['mp4','srt','ass','audio']},
  {label:'editing',icon:'edit',items:['script_edit','voice_preview','video_preview','subtitle_style']},
  {label:'videoAudio',icon:'sliders',items:['layout','cover_subtitles','keep_background']},
+ {label:'branding',icon:'image',items:['brand_logo','post_kit','music']},
 ];
 export default function MyPlan({overview:o,exports,filters,availablePlans}:PlanProps){
  const t=usePlanText(),date=useDisplayDate(),toast=useToast();
