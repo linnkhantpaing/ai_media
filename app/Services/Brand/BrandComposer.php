@@ -52,14 +52,23 @@ class BrandComposer
             $corner = str_ends_with($corner, 'r') ? substr($corner, 0, 1).'l' : substr($corner, 0, 1).'r';
         }
         $locale = (string) (User::whereKey($userId)->value('preferred_locale') ?? 'en');
+        $design = OutroTemplates::normalize($settings['brand_outro_design'] ?? []);
+        $image = null;
+        if ($brand && $settings['brand_outro'] && str_starts_with($design['background'], 'image:')) {
+            $source = $this->kits->localBackground($userId, substr($design['background'], 6));
+            if ($source && is_file($source)) {
+                $image = $directory.'/outro-background.'.pathinfo($source, PATHINFO_EXTENSION);
+                copy($source, $image);
+            } else {
+                $design['background'] = 'blur';
+            }
+        }
         $plan = new BrandPlan(
             mark: $brand ? $settings['brand_mark'] : 'off', corner: $corner, size: $settings['brand_size'], opacity: (float) $settings['brand_opacity'],
             logo: $logo, logoSize: $logoSize, text: $text !== '' ? $text : null,
-            outro: $brand && (bool) $settings['brand_outro'], outroText: trim((string) ($kit?->outro_text ?? '')) ?: (self::OUTRO_LINES[$locale] ?? self::OUTRO_LINES['en']),
-            outroStyle: $settings['brand_outro_style'], outroColor: $settings['brand_outro_color'],
-            likeLabel: trim((string) ($kit?->like_label ?? '')) ?: (self::LIKE[$locale] ?? self::LIKE['en']),
-            followLabel: trim((string) ($kit?->follow_label ?? '')) ?: (self::FOLLOW[$locale] ?? self::FOLLOW['en']),
+            outro: $brand && (bool) $settings['brand_outro'], outroDesign: $design, locale: $locale, labels: ['like' => (string) ($kit?->like_label ?? ''), 'follow' => (string) ($kit?->follow_label ?? '')],
             font: is_file(config('media.font_directory').'/Padauk-Regular.ttf') ? config('media.font_directory').'/Padauk-Regular.ttf' : null,
+            outroImage: $image,
             music: $music, musicVolume: (float) $settings['music_volume'], duck: (bool) $settings['music_duck'],
             frame: ['w' => $w, 'h' => $h, 'margin' => max(12, (int) round(min($w, $h) * 0.035)), 'top' => (int) ($layout['top'] ?? 0), 'bottom' => (int) ($layout['bottom'] ?? 0)],
         );

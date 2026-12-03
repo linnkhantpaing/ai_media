@@ -36,7 +36,7 @@ final class MediaSettings
         'shorts_count' => 1, 'shorts_length' => 'short', 'shorts_framing' => 'smart', 'caption_style' => 'pop', 'caption_lang' => 'original',
         'caption_title' => true, 'caption_words' => true, 'caption_position' => 'middle', 'caption_color' => '#FFD400', 'caption_size' => 1.0, 'caption_case' => 'upper', 'shorts_cover' => false,
         // Brand Kit mark, outro card and background music (MP4 exports; plan features brand_logo / music).
-        'brand_mark' => 'off', 'brand_corner' => 'tr', 'brand_size' => 'm', 'brand_opacity' => 0.8, 'brand_outro' => false, 'brand_outro_style' => 'pop', 'brand_outro_color' => '#FFD400',
+        'brand_mark' => 'off', 'brand_corner' => 'tr', 'brand_size' => 'm', 'brand_opacity' => 0.8, 'brand_outro' => false, 'brand_outro_design' => [],
         'music_track' => '', 'music_volume' => 0.25, 'music_duck' => true,
     ];
 
@@ -99,8 +99,7 @@ final class MediaSettings
         $result['brand_size'] = in_array($result['brand_size'], self::BRAND_SIZES, true) ? $result['brand_size'] : 'm';
         $result['brand_opacity'] = max(0.1, min(1, $result['brand_opacity']));
         $result['music_volume'] = max(0, min(1, $result['music_volume']));
-        $result['brand_outro_style'] = in_array($result['brand_outro_style'], OutroCard::STYLES, true) ? $result['brand_outro_style'] : 'pop';
-        $result['brand_outro_color'] = preg_match('/^#[0-9A-Fa-f]{6}$/', (string) $result['brand_outro_color']) ? strtoupper($result['brand_outro_color']) : '#FFD400';
+        $result['brand_outro_design'] = \App\Services\Brand\OutroTemplates::normalize($result['brand_outro_design']);
         $result['music_track'] = preg_match('/^[0-9]{1,10}$/', (string) $result['music_track']) ? (string) $result['music_track'] : '';
         $result['voice_style'] = (string) ($result['voice_style'] ?? '');
         $result['subtitle_color'] = strtoupper($result['subtitle_color']);

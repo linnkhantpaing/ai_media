@@ -248,7 +248,7 @@ php artisan media:provider-check --speech
 php artisan media:storage-check --write
 php artisan schedule:list
 supervisorctl status
-ffmpeg -hide_banner -filters | grep -E "rubberband|deesser|ebur128"
+ffmpeg -hide_banner -filters | grep -E "rubberband|deesser|ebur128|gradients|zoompan|anoisesrc|vignette"   # End card templates အတွက် gradients/zoompan/anoisesrc/vignette (ffmpeg 5+ ကို အကြံပြု)
 ```
 
 Admin → Operations → **Scheduled Tasks** တွင် Scheduler နှင့် Media worker 🟢 ဖြစ်ရမည်။

@@ -18,9 +18,12 @@ use App\Services\Brand\BrandKits;
 use App\Services\Brand\BrandPlan;
 use App\Services\Brand\MusicLibrary;
 use App\Services\Brand\OutroCard;
+use App\Services\Brand\OutroPreviews;
+use App\Services\Brand\OutroTemplates;
 use App\Services\Brand\PostKits;
 use App\Services\Media\GeminiClient;
 use App\Services\Media\MediaRenderer;
+use App\Services\Media\MediaRuntime;
 use App\Services\UsageLedger;
 use App\Support\MediaSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -152,8 +155,10 @@ class BrandPostKitTest extends TestCase
         $this->assertTrue($plan->hasMark() && $plan->hasOutro() && $plan->hasMusic());
         $this->assertSame('tl', $plan->corner, 'The ZATLAN watermark corner is kept free.');
         $this->assertFileExists($directory.'/outro.ass');
-        $this->assertStringContainsString('နောက်ထပ် ဗီဒီယိုများအတွက်', file_get_contents($directory.'/outro.ass'));
-        $this->assertSame(BrandPlan::OUTRO_SECONDS, $plan->extraSeconds());
+        // The default template (cinematic) in the customer's language, 4 seconds long.
+        $this->assertStringContainsString('ကြည့်ရှုပေးတဲ့အတွက် ကျေးဇူးတင်ပါတယ်', file_get_contents($directory.'/outro.ass'));
+        $this->assertFileExists($directory.'/outro-back.ass');
+        $this->assertSame(4.0, $plan->extraSeconds());
 
         // A switched-off track is not used.
         $track->update(['active' => false]);
@@ -170,7 +175,7 @@ class BrandPostKitTest extends TestCase
         $this->assertSame([282, 70], [$w, $h], 'Wide logos are limited to 2.6× the box height.');
         $this->assertSame([(string) (1920 - 282 - 38), (string) (1080 - 70 - 38 - 100)], $plan->markPosition($w, $h));
         $graph = $plan->finish('[pictured]', '[sound]', 60);
-        foreach (['[2:v]format=rgba,split=2', 'concat=n=2:v=1:a=1', '[3:a]', 'sidechaincompress', 'atrim=duration=63', 'ass=outro.ass:fontsdir=fonts', '[v]', '[a]'] as $part) {
+        foreach (['[2:v]format=rgba,split=2', 'concat=n=2:v=1:a=1', '[3:a]', 'sidechaincompress', 'atrim=duration=64', 'ass=outro.ass:fontsdir=fonts', '[v]', '[a]'] as $part) {
             $this->assertStringContainsString($part, $graph);
         }
 
@@ -303,37 +308,89 @@ class BrandPostKitTest extends TestCase
         $this->assertFalse(Storage::disk('local')->exists($track->path));
     }
 
-    public function test_the_animated_end_card_has_its_buttons_motion_and_sound_per_style(): void
+    public function test_every_end_card_template_has_its_texts_motion_buttons_and_sound(): void
     {
-        $card = fn (string $style, ?array $logo = [300, 300]) => new OutroCard($style, 1920, 1080, $logo, '@ZinRecap', 'Follow for more', 'Like ပေးပါ', 'Follow လုပ်ပါ', '#34E0A1');
-        $pop = $card('pop');
-        $front = $pop->front();
-        foreach (['@ZinRecap', 'Follow for more', 'Like ပေးပါ', 'Follow လုပ်ပါ', '\t(', '\p1'] as $part) {
-            $this->assertStringContainsString($part, $front);
+        $card = fn (array $design, ?array $logo = [300, 300], string $locale = 'en') => new OutroCard($design, 1920, 1080, $logo, '@ZinRecap', $locale, ['like' => 'Like ❤']);
+        foreach (array_keys(OutroTemplates::TEMPLATES) as $id) {
+            $outro = $card(OutroTemplates::defaults($id));
+            $front = $outro->front();
+            $this->assertStringContainsString('@ZinRecap', $front, $id);
+            $this->assertStringContainsString(OutroTemplates::TEMPLATES[$id]['headline']['en'], (string) preg_replace('/{[^}]*}/', '', $front), $id);
+            $this->assertStringContainsString('\p1', $front, $id.' draws its buttons');
+            $this->assertNotNull($outro->sound(), $id);
+            $this->assertSame(4.0, $outro->seconds());
+            $box = $outro->logoBox();
+            $this->assertTrue($box[2] >= 0 && $box[3] >= 0 && $box[3] + $box[1] < 1080, $id.' keeps the logo inside the frame');
         }
-        // The accent colour is written as ASS &HBBGGRR& and the Like heart turns red when tapped.
-        $this->assertStringContainsString('&HA1E034&', $front);
-        $this->assertStringContainsString('&H5C3BFF&', $front);
-        $this->assertStringContainsString('\fscx108', $pop->back());
-        $this->assertStringContainsString('pow(max(0,1-(t-0.15)/0.55),3)', $pop->logoMotion()[1]);
-        $this->assertStringContainsString('aevalsrc', (string) $pop->sound());
-        $this->assertStringContainsString('anullsrc=r=48000:cl=stereo,atrim=duration=3', (string) $pop->sound());
+        // Template motion: letterbox (cinematic), particles (sparkle), turning ring (coming soon), progress (next episode), cursor (glitch).
+        $this->assertSame(2, substr_count($card(OutroTemplates::defaults('cinematic'))->back(), '\move(0,'));
+        $this->assertGreaterThan(20, substr_count($card(OutroTemplates::defaults('sparkle'))->back(), '\move('));
+        $this->assertStringContainsString('\frz-200', $card(OutroTemplates::defaults('coming_soon'))->back());
+        $this->assertStringContainsString('\fscx0\t(150,', $card(OutroTemplates::defaults('next_episode'))->front());
+        $glitch = $card(OutroTemplates::defaults('glitch'));
+        $this->assertStringContainsString('&H552DFF&', $glitch->front());
+        $this->assertStringContainsString("'", $glitch->logoMotion()[0]);
+        // Letters animate one by one for Latin text; Burmese goes word by word (syllables are never split).
+        $letters = $card([...OutroTemplates::defaults('sparkle'), 'headline' => 'Thanks'])->front();
+        $this->assertGreaterThanOrEqual(6, substr_count($letters, '\fscy0'));
+        $burmese = $card([...OutroTemplates::defaults('sparkle'), 'headline' => 'ကြည့်ပေးလို့ ကျေးဇူးပါ'], null, 'my')->front();
+        $this->assertStringContainsString('ကြည့်ပေးလို့ ', $burmese);
+        // Customer choices: own texts, buttons, colours, length, sound and labels.
+        $custom = $card([...OutroTemplates::defaults('elegant'), 'headline' => 'See you in Part 3', 'subline' => 'Friday 8 PM', 'buttons' => ['subscribe'], 'accent' => '#00ff00', 'duration' => 5, 'sound' => 'none']);
+        $this->assertStringContainsString('See you in Part 3', (string) preg_replace('/{[^}]*}/', '', $custom->front()));
+        $this->assertStringContainsString('Friday 8 PM', $custom->front());
+        $this->assertStringContainsString('Subscribe', $custom->front());
+        $this->assertStringNotContainsString('Like ❤', $custom->front());
+        $this->assertSame(5.0, $custom->seconds());
+        $this->assertNull($custom->sound());
+        $this->assertStringContainsString('Like ❤', $card(OutroTemplates::defaults('cinematic'))->front());
+        // No logo: a monogram of the channel name.
+        $this->assertStringContainsString('}Z', $card(OutroTemplates::defaults('neon'), null)->front());
+        $this->assertNull($card(OutroTemplates::defaults('neon'), null)->logoBox());
+        // Unknown values fall back to the template.
+        $this->assertSame(['cinematic', ['like', 'follow'], 'blur', 4], array_values(array_intersect_key(OutroTemplates::normalize(['template' => 'spin', 'background' => 'image:../x', 'duration' => 9, 'buttons' => ['like', 'follow', 'share']]), array_flip(['template', 'background', 'duration', 'buttons']))));
+    }
 
-        $minimal = $card('minimal');
-        $this->assertNull($minimal->sound());
-        $this->assertStringNotContainsString('Like ပေးပါ', $minimal->front());
-        $this->assertStringNotContainsString('Dialogue:', $minimal->back());
-        $this->assertStringStartsWith("'", $card('slide')->logoMotion()[0]);
-        // Without a logo, a monogram of the channel name takes its place.
-        $this->assertStringContainsString('}Z', $card('glow', null)->front());
-        $this->assertNull($card('glow', null)->logoBox());
-
-        // Brand Kit keeps the button labels and the default style and colour for new projects.
+    public function test_brand_kit_keeps_end_card_defaults_labels_and_background_images(): void
+    {
         $this->actingAs($this->customer);
-        $this->putJson('/settings/brand', ['handle' => '@Zin', 'like_label' => 'Like ❤', 'follow_label' => 'Sub', 'defaults' => ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => true, 'outro_style' => 'glow', 'outro_color' => '#34e0a1']])
-            ->assertOk()->assertJsonPath('brand.like_label', 'Like ❤')->assertJsonPath('brand.defaults.outro_color', '#34E0A1')->assertJsonPath('brand.placeholders.follow_label', 'Follow လုပ်ပါ');
+        $design = [...OutroTemplates::defaults('coming_soon'), 'subline' => 'Part 2 · Friday', 'accent' => '#34e0a1'];
+        $this->putJson('/settings/brand', ['handle' => '@Zin', 'like_label' => 'Like ❤', 'follow_label' => 'Sub', 'defaults' => ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => true, 'outro_design' => $design]])
+            ->assertOk()->assertJsonPath('brand.like_label', 'Like ❤')->assertJsonPath('brand.defaults.outro_design.accent', '#34E0A1')
+            ->assertJsonPath('brand.placeholders.follow', 'Follow လုပ်ပါ')->assertJsonCount(count(OutroTemplates::TEMPLATES), 'brand.templates');
         $defaults = MediaSettings::defaults($this->customer->id);
-        $this->assertSame(['glow', '#34E0A1'], [$defaults['brand_outro_style'], $defaults['brand_outro_color']]);
-        $this->putJson('/settings/brand', ['defaults' => ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => true, 'outro_style' => 'spin']])->assertUnprocessable();
+        $this->assertSame(['coming_soon', 'Part 2 · Friday'], [$defaults['brand_outro_design']['template'], $defaults['brand_outro_design']['subline']]);
+        $this->putJson('/settings/brand', ['defaults' => ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => true, 'outro_design' => ['template' => 'spin']]])->assertUnprocessable();
+
+        // Background images: stored, listed, used by a design, and removed.
+        $image = imagecreatetruecolor(800, 450);
+        imagefill($image, 0, 0, imagecolorallocate($image, 20, 60, 140));
+        $path = tempnam(sys_get_temp_dir(), 'bg').'.jpg';
+        imagejpeg($image, $path);
+        $id = $this->post('/settings/brand/backgrounds', ['background' => new UploadedFile($path, 'bg.jpg', 'image/jpeg', null, true)], ['Accept' => 'application/json'])
+            ->assertOk()->json('brand.backgrounds.0.id');
+        $this->get('/settings/brand/backgrounds/'.$id)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertNotNull(app(BrandKits::class)->localBackground($this->customer->id, $id));
+        $this->assertSame('image:'.$id, OutroTemplates::normalize(['background' => 'image:'.$id])['background']);
+        $this->deleteJson('/settings/brand/backgrounds/'.$id)->assertOk()->assertJsonPath('brand.backgrounds', []);
+        $this->assertNull(app(BrandKits::class)->localBackground($this->customer->id, $id));
+    }
+
+    public function test_the_end_card_preview_is_rendered_from_the_same_graph(): void
+    {
+        if (! is_file((string) config('media.ffmpeg'))) {
+            $this->markTestSkipped('ffmpeg is not installed here.');
+        }
+        $this->actingAs($this->customer);
+        $this->putJson('/settings/brand', ['handle' => '@Zin', 'defaults' => ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => true]])->assertOk();
+        $url = $this->postJson('/settings/brand/outro-preview', ['design' => [...OutroTemplates::defaults('next_episode'), 'duration' => 3, 'background' => 'gradient:sunset']])->assertOk()->json('url');
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'video/mp4');
+        $probe = app(MediaRuntime::class)->probe(Storage::disk('local')->path(OutroPreviews::DIRECTORY.'/'.$this->customer->id.'/'.basename($url)));
+        $this->assertEqualsWithDelta(3, (float) $probe['format']['duration'], 0.2);
+        $this->assertNotNull(collect($probe['streams'])->firstWhere('codec_type', 'audio'));
+        // The same design is not rendered twice.
+        $this->assertSame($url, $this->postJson('/settings/brand/outro-preview', ['design' => [...OutroTemplates::defaults('next_episode'), 'duration' => 3, 'background' => 'gradient:sunset']])->json('url'));
+        $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
+        Storage::disk('local')->deleteDirectory(OutroPreviews::DIRECTORY);
     }
 }

@@ -13,7 +13,7 @@ export interface MediaSettings {
     subtitle_color: string; subtitle_lift: number; max_video_speed: number;
     shorts_count?:number; shorts_length?:'short'|'medium'|'long'; shorts_framing?:'smart'|'center'|'blur'; caption_style?:CaptionStyle; caption_lang?:string;
     caption_title?:boolean; caption_words?:boolean; caption_position?:'upper'|'middle'|'lower'; caption_color?:string; caption_size?:number; caption_case?:'upper'|'normal'; shorts_cover?:boolean;
-    brand_mark?:'off'|'corner'|'center'|'moving'; brand_corner?:'tl'|'tr'|'bl'|'br'; brand_size?:'s'|'m'|'l'; brand_opacity?:number; brand_outro?:boolean; brand_outro_style?:OutroStyle; brand_outro_color?:string;
+    brand_mark?:'off'|'corner'|'center'|'moving'; brand_corner?:'tl'|'tr'|'bl'|'br'; brand_size?:'s'|'m'|'l'; brand_opacity?:number; brand_outro?:boolean; brand_outro_design?:OutroDesign;
     music_track?:string; music_volume?:number; music_duck?:boolean;
 }
 export type CaptionStyle='pop'|'karaoke'|'bounce'|'neon'|'marker'|'typewriter'|'comic'|'minimal';
@@ -57,9 +57,11 @@ export interface MediaPreview {id:string;kind:'voice'|'video'|'timing'|'shorten'
 
 export type StudioWorkflowRule={access:'included'|'locked'|'hidden';minutes:number|null;max_video_seconds:number|null;max_target_seconds:number|null;credits:number;total:number|null;used:number;reserved:number;available:number|null};
 
-export type OutroStyle = 'pop'|'glow'|'slide'|'minimal';
-export type BrandKitDefaults = {mark:'off'|'corner'|'center'|'moving'; corner:'tl'|'tr'|'bl'|'br'; size:'s'|'m'|'l'; opacity:number; outro:boolean; outro_style:OutroStyle; outro_color:string};
-export type BrandKit = {logo:{url:string;width:number;height:number}|null; handle:string; outro_text:string; like_label:string; follow_label:string; placeholders:{outro_text:string;like_label:string;follow_label:string}; defaults:BrandKitDefaults};
+export type OutroButton = 'like'|'follow'|'subscribe'|'share';
+export type OutroDesign = {template:string; headline:string; subline:string; buttons:OutroButton[]; background:string; accent:string; text:string; duration:number; sound:string; animation:string};
+export type OutroTemplate = {id:string; category:'end'|'social'|'teaser'; headline:string; subline:string; defaults:OutroDesign; sample:string; poster:string};
+export type BrandKitDefaults = {mark:'off'|'corner'|'center'|'moving'; corner:'tl'|'tr'|'bl'|'br'; size:'s'|'m'|'l'; opacity:number; outro:boolean; outro_design:OutroDesign};
+export type BrandKit = {logo:{url:string;width:number;height:number}|null; handle:string; like_label:string; follow_label:string; placeholders:Record<OutroButton,string>; backgrounds:{id:string;url:string;width:number;height:number}[]; locale:string; templates:OutroTemplate[]; defaults:BrandKitDefaults};
 export type MusicTrack = {id:string; title:string; mood:string; duration:number; url:string};
 export type PostKitResult = {facebook:string; tiktok?:string; youtube_title?:string; youtube_description?:string; youtube_tags?:string[]; clips?:{clip:number;title:string;caption:string}[]};
 export type PostKit = {status:'queued'|'running'|'ready'|'failed'; language:string; result:PostKitResult|null; errorCode:string|null; regenerationsLeft:number; generatedAt:string|null; links:{status:string;regenerate:string}};

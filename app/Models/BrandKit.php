@@ -10,6 +10,6 @@ class BrandKit extends Model
 
     protected function casts(): array
     {
-        return ['defaults' => 'array', 'logo_profile_id' => 'integer', 'logo_width' => 'integer', 'logo_height' => 'integer', 'logo_bytes' => 'integer'];
+        return ['defaults' => 'array', 'outro_backgrounds' => 'array', 'logo_profile_id' => 'integer', 'logo_width' => 'integer', 'logo_height' => 'integer', 'logo_bytes' => 'integer'];
     }
 }

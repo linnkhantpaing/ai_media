@@ -21,7 +21,10 @@ class BrandKits
 {
     public const LOGO_MAX_SIDE = 1024;
 
-    public const DEFAULTS = ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => false, 'outro_style' => 'pop', 'outro_color' => '#FFD400'];
+    public const DEFAULTS = ['mark' => 'corner', 'corner' => 'tr', 'size' => 'm', 'opacity' => 0.8, 'outro' => false];
+
+    /** End card background images a customer can keep. */
+    public const MAX_BACKGROUNDS = 6;
 
     public function __construct(private SharedAssets $assets) {}
 
@@ -33,12 +36,15 @@ class BrandKits
     public function present(User $user): array
     {
         $kit = $this->kit($user->id);
+        $locale = in_array($user->preferred_locale, ['my', 'en', 'th'], true) ? $user->preferred_locale : 'en';
 
         return [
             'logo' => $kit?->logo_path ? ['url' => route('settings.brand.logo', ['v' => substr(md5($kit->logo_path), 0, 10)], absolute: false), 'width' => $kit->logo_width, 'height' => $kit->logo_height] : null,
-            'handle' => $kit?->handle ?? '', 'outro_text' => $kit?->outro_text ?? '', 'like_label' => $kit?->like_label ?? '', 'follow_label' => $kit?->follow_label ?? '',
-            'placeholders' => ['outro_text' => BrandComposer::OUTRO_LINES[$locale = (string) ($user->preferred_locale ?? 'en')] ?? BrandComposer::OUTRO_LINES['en'],
-                'like_label' => BrandComposer::LIKE[$locale] ?? BrandComposer::LIKE['en'], 'follow_label' => BrandComposer::FOLLOW[$locale] ?? BrandComposer::FOLLOW['en']],
+            'handle' => $kit?->handle ?? '', 'like_label' => $kit?->like_label ?? '', 'follow_label' => $kit?->follow_label ?? '',
+            'placeholders' => array_map(fn (array $label): string => $label[$locale] ?? $label['en'], OutroTemplates::LABELS + []),
+            'backgrounds' => array_map(fn (array $row): array => ['id' => $row['id'], 'url' => route('settings.brand.background', $row['id'], absolute: false), 'width' => $row['width'], 'height' => $row['height']], $this->backgrounds($kit)),
+            'locale' => $locale,
+            'templates' => OutroTemplates::catalog($locale),
             'defaults' => self::defaults($kit?->defaults),
         ];
     }
@@ -53,8 +59,7 @@ class BrandKits
             'size' => in_array($stored['size'] ?? null, MediaSettings::BRAND_SIZES, true) ? $stored['size'] : self::DEFAULTS['size'],
             'opacity' => isset($stored['opacity']) && is_numeric($stored['opacity']) ? max(0.1, min(1, (float) $stored['opacity'])) : self::DEFAULTS['opacity'],
             'outro' => (bool) ($stored['outro'] ?? self::DEFAULTS['outro']),
-            'outro_style' => in_array($stored['outro_style'] ?? null, OutroCard::STYLES, true) ? $stored['outro_style'] : self::DEFAULTS['outro_style'],
-            'outro_color' => preg_match('/^#[0-9A-Fa-f]{6}$/', (string) ($stored['outro_color'] ?? '')) ? strtoupper($stored['outro_color']) : self::DEFAULTS['outro_color'],
+            'outro_design' => OutroTemplates::normalize($stored['outro_design'] ?? null),
         ];
     }
 
@@ -68,7 +73,7 @@ class BrandKits
         $defaults = self::defaults($kit->defaults);
 
         return ['brand_mark' => $defaults['mark'], 'brand_corner' => $defaults['corner'], 'brand_size' => $defaults['size'], 'brand_opacity' => $defaults['opacity'], 'brand_outro' => $defaults['outro'],
-            'brand_outro_style' => $defaults['outro_style'], 'brand_outro_color' => $defaults['outro_color']];
+            'brand_outro_design' => $defaults['outro_design']];
     }
 
     public function save(User $user, array $data): void
@@ -76,7 +81,6 @@ class BrandKits
         $kit = BrandKit::firstOrNew(['user_id' => $user->id]);
         $kit->forceFill([
             'handle' => trim((string) ($data['handle'] ?? '')) ?: null,
-            'outro_text' => trim((string) ($data['outro_text'] ?? '')) ?: null,
             'like_label' => trim((string) ($data['like_label'] ?? '')) ?: null,
             'follow_label' => trim((string) ($data['follow_label'] ?? '')) ?: null,
             'defaults' => self::defaults($data['defaults'] ?? []),
@@ -120,11 +124,98 @@ class BrandKits
         $this->assets->delete($old[0], $old[1]);
     }
 
-    /** Removes the kit and its logo file (customer hard delete). */
+    /** @return list<array{id: string, path: string, profile: ?int, width: int, height: int}> */
+    public function backgrounds(?BrandKit $kit): array
+    {
+        return array_values(array_filter(is_array($kit?->outro_backgrounds) ? $kit->outro_backgrounds : [], fn ($row): bool => is_array($row) && isset($row['id'], $row['path'])));
+    }
+
+    /** Stores an end card background (JPEG, up to 1920 px on the long side). */
+    public function saveBackground(User $user, UploadedFile $file): void
+    {
+        $kit = BrandKit::firstOrNew(['user_id' => $user->id]);
+        $rows = $this->backgrounds($kit);
+        if (count($rows) >= self::MAX_BACKGROUNDS) {
+            throw ValidationException::withMessages(['background' => 'You can keep up to '.self::MAX_BACKGROUNDS.' background images. Remove one first.']);
+        }
+        $info = @getimagesize($file->getRealPath());
+        if (! $info || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true) || $info[0] < 320 || $info[1] < 320 || $info[0] > 8000 || $info[1] > 8000) {
+            throw ValidationException::withMessages(['background' => 'Choose a JPG, PNG or WEBP image at least 320 pixels wide and tall.']);
+        }
+        $source = match ($info[2]) {
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($file->getRealPath()), IMAGETYPE_PNG => @imagecreatefrompng($file->getRealPath()), default => @imagecreatefromwebp($file->getRealPath())
+        };
+        if (! $source) {
+            throw ValidationException::withMessages(['background' => 'This image could not be read.']);
+        }
+        $factor = min(1, 1920 / max($info[0], $info[1]));
+        [$w, $h] = [max(1, (int) round($info[0] * $factor)), max(1, (int) round($info[1] * $factor))];
+        $canvas = imagecreatetruecolor($w, $h);
+        imagecopyresampled($canvas, $source, 0, 0, 0, 0, $w, $h, $info[0], $info[1]);
+        $temporary = Storage::disk('local')->path('brand-upload-'.Str::uuid().'.jpg');
+        imagejpeg($canvas, $temporary, 88);
+        imagedestroy($canvas);
+        imagedestroy($source);
+        $id = Str::lower(Str::random(12));
+        $path = 'brand/'.$user->id.'/background-'.$id.'.jpg';
+        try {
+            $profile = $this->assets->put($path, $temporary, 'image/jpeg');
+        } catch (MediaFailure) {
+            throw ValidationException::withMessages(['background' => 'The image could not be saved right now. Please try again.']);
+        } finally {
+            @unlink($temporary);
+        }
+        $rows[] = ['id' => $id, 'path' => $path, 'profile' => $profile, 'width' => $w, 'height' => $h];
+        $kit->forceFill(['outro_backgrounds' => $rows, 'defaults' => self::defaults($kit->defaults)])->save();
+    }
+
+    public function removeBackground(User $user, string $id): void
+    {
+        $kit = $this->kit($user->id);
+        $rows = $this->backgrounds($kit);
+        $keep = array_values(array_filter($rows, fn (array $row): bool => $row['id'] !== $id));
+        if (! $kit || count($keep) === count($rows)) {
+            return;
+        }
+        $kit->forceFill(['outro_backgrounds' => $keep])->save();
+        foreach ($rows as $row) {
+            if ($row['id'] === $id) {
+                $this->assets->delete($row['path'], $row['profile'] ?? null);
+            }
+        }
+    }
+
+    public function localBackground(int $userId, string $id): ?string
+    {
+        foreach ($this->backgrounds($this->kit($userId)) as $row) {
+            if ($row['id'] === $id) {
+                try {
+                    return $this->assets->local($row['path'], $row['profile'] ?? null);
+                } catch (MediaFailure) {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public function backgroundResponse(User $user, string $id): BinaryFileResponse
+    {
+        $file = $this->localBackground($user->id, $id);
+        abort_unless($file && is_file($file), 404);
+
+        return response()->file($file, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=604800, immutable', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Removes the kit, its logo and backgrounds (customer hard delete). */
     public function purge(int $userId): void
     {
         $kit = $this->kit($userId);
         if ($kit) {
+            foreach ($this->backgrounds($kit) as $row) {
+                $this->assets->delete($row['path'], $row['profile'] ?? null);
+            }
             $this->assets->delete($kit->logo_path, $kit->logo_profile_id);
             $kit->delete();
         }

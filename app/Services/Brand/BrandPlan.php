@@ -10,8 +10,6 @@ namespace App\Services\Brand;
  */
 final class BrandPlan
 {
-    public const OUTRO_SECONDS = 3.0;
-
     /** Seconds the moving mark stays in each corner before hopping to the next. */
     public const HOP_SECONDS = 9;
 
@@ -21,6 +19,8 @@ final class BrandPlan
     private ?int $logoInput = null;
 
     private ?int $musicInput = null;
+
+    private ?int $imageInput = null;
 
     /**
      * @param  array{w: int, h: int, margin: int, top: int, bottom: int}  $frame
@@ -34,12 +34,11 @@ final class BrandPlan
         public readonly ?array $logoSize = null,
         public readonly ?string $text = null,
         public readonly bool $outro = false,
-        public readonly string $outroText = '',
-        public readonly string $outroStyle = 'pop',
-        public readonly string $outroColor = '#FFD400',
-        public readonly string $likeLabel = 'Like',
-        public readonly string $followLabel = 'Follow',
+        public readonly array $outroDesign = [],
+        public readonly string $locale = 'en',
+        public readonly array $labels = [],
         public readonly ?string $font = null,
+        public readonly ?string $outroImage = null,
         public readonly ?string $music = null,
         public readonly float $musicVolume = 0.3,
         public readonly bool $duck = true,
@@ -80,7 +79,7 @@ final class BrandPlan
 
     public function extraSeconds(): float
     {
-        return $this->hasOutro() ? self::OUTRO_SECONDS : 0.0;
+        return $this->hasOutro() ? $this->card()->seconds() : 0.0;
     }
 
     public function empty(): bool
@@ -99,6 +98,10 @@ final class BrandPlan
         if ($this->hasMusic()) {
             $this->musicInput = $next++;
             array_push($args, '-stream_loop', '-1', '-i', $this->music);
+        }
+        if ($this->hasOutro() && $this->outroImage !== null && str_starts_with($this->card()->background(), 'image:')) {
+            $this->imageInput = $next++;
+            array_push($args, '-i', $this->outroImage);
         }
 
         return $args;
@@ -137,26 +140,13 @@ final class BrandPlan
         $finalAudio = $audio;
         $total = $duration;
         if ($this->hasOutro()) {
-            $d = self::OUTRO_SECONDS;
-            $card = $this->card();
+            $d = $this->card()->seconds();
             $main = round($duration, 3);
-            // The last frame is held, blurred and darkened as the card's background.
+            // The last frame is held: the card is drawn over it (blurred, or under a gradient or image).
             $parts[] = $marked.'tpad=stop_mode=clone:stop_duration='.($d + 1).',split=2[brandbody][brandtail]';
             $parts[] = '[brandbody]trim=end='.$main.',setpts=PTS-STARTPTS,format=yuv420p,setsar=1[brandmain]';
-            $parts[] = '[brandtail]trim=start='.$main.':duration='.$d.',setpts=PTS-STARTPTS,gblur=sigma='.max(8, (int) round(min($w, $h) * 0.025))
-                .',eq=brightness=-0.22:saturation=0.8,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.5:t=fill,ass=outro-back.ass:fontsdir=fonts[brandbackdrop]';
-            $backdrop = '[brandbackdrop]';
-            if ($logoForOutro !== null && ($box = $card->logoBox())) {
-                [$fadeStart, $fadeLength] = $card->logoFade();
-                [$x, $y] = $card->logoMotion();
-                $parts[] = $logoForOutro.'scale='.$box[0].':'.$box[1].',format=rgba,loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration='.($d + 0.5)
-                    .',fade=t=in:st='.$fadeStart.':d='.$fadeLength.':alpha=1[brandoutrologo]';
-                $parts[] = $backdrop.'[brandoutrologo]overlay=x='.$x.':y='.$y.':eval=frame:shortest=0:eof_action=pass:format=auto[brandcardlogo]';
-                $backdrop = '[brandcardlogo]';
-            }
-            $parts[] = $backdrop.'ass=outro.ass:fontsdir=fonts,format=yuv420p,setsar=1[brandoutro]';
-            $sound = $card->sound();
-            $parts[] = ($sound ?? 'anullsrc=r=48000:cl=stereo,atrim=duration='.$d).',aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandsilence]';
+            $parts[] = '[brandtail]trim=start='.$main.':duration='.$d.',setpts=PTS-STARTPTS[brandtailraw]';
+            array_push($parts, ...$this->outroParts('[brandtailraw]', $logoForOutro));
             $parts[] = $audio.'aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end='.$main.',apad=whole_dur='.$main.'[brandmainaudio]';
             $parts[] = '[brandmain][brandmainaudio][brandoutro][brandsilence]concat=n=2:v=1:a=1[brandjoined][brandjoinedaudio]';
             $finalVideo = '[brandjoined]';
@@ -184,6 +174,65 @@ final class BrandPlan
         $parts[] = $finalVideo.'null[v]';
 
         return implode(';', $parts);
+    }
+
+    /**
+     * The end card on its own (preview): $backdrop is a still frame input label used as the held
+     * last frame. Produces [v] and [a].
+     */
+    public function cardOnly(string $backdrop): string
+    {
+        ['w' => $w, 'h' => $h] = $this->frame;
+        $d = $this->card()->seconds();
+        $parts = [$backdrop.'loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration='.$d.',scale='.$w.':'.$h.':force_original_aspect_ratio=increase,crop='.$w.':'.$h.',setsar=1[brandtailraw]'];
+        array_push($parts, ...$this->outroParts('[brandtailraw]', $this->logoInput !== null ? '['.$this->logoInput.':v]' : null));
+        $parts[] = '[brandoutro]null[v]';
+        $parts[] = '[brandsilence]anull[a]';
+
+        return implode(';', $parts);
+    }
+
+    /**
+     * Graph parts drawing the end card over $tail (the held last frame, $d seconds from 0),
+     * ending in [brandoutro] (picture) and [brandsilence] (its sound).
+     *
+     * @return list<string>
+     */
+    private function outroParts(string $tail, ?string $logo): array
+    {
+        ['w' => $w, 'h' => $h] = $this->frame;
+        $card = $this->card();
+        $d = $card->seconds();
+        $parts = [];
+        $background = $card->background();
+        if (str_starts_with($background, 'gradient:')) {
+            [$from, $to] = OutroTemplates::GRADIENTS[substr($background, 9)];
+            $parts[] = 'gradients=s='.$w.'x'.$h.':r=30:d='.$d.':c0=0x'.ltrim($from, '#').':c1=0x'.ltrim($to, '#').':x0=0:y0=0:x1='.$w.':y1='.$h.':speed=0.004,format=yuv420p,setsar=1[brandgradient]';
+            $parts[] = $tail.'[brandgradient]overlay=shortest=1:format=auto[brandbase]';
+        } elseif (str_starts_with($background, 'image:') && $this->imageInput !== null) {
+            // The customer's image, slowly zooming in (Ken Burns), darkened for the text.
+            $parts[] = '['.$this->imageInput.':v]scale='.$w.':'.$h.':force_original_aspect_ratio=increase,crop='.$w.':'.$h.',setsar=1,loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration='.$d
+                .",zoompan=z='1+0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=".$w.'x'.$h.':fps=30,eq=brightness=-0.12,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.35:t=fill,format=yuv420p[brandimage]';
+            $parts[] = $tail.'[brandimage]overlay=shortest=1:format=auto[brandbase]';
+        } else {
+            $parts[] = $tail.'gblur=sigma='.max(8, (int) round(min($w, $h) * 0.025)).',eq=brightness=-0.22:saturation=0.8,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.45:t=fill[brandbase]';
+        }
+        $parts[] = '[brandbase]vignette=PI/5,ass=outro-back.ass:fontsdir=fonts[brandbackdrop]';
+        $backdrop = '[brandbackdrop]';
+        if ($logo !== null && ($box = $card->logoBox())) {
+            [$fadeStart, $fadeLength] = $card->logoFade();
+            [$x, $y] = $card->logoMotion();
+            $parts[] = $logo.'scale='.$box[0].':'.$box[1].',format=rgba,loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration='.($d + 0.5)
+                .',fade=t=in:st='.$fadeStart.':d='.$fadeLength.':alpha=1[brandoutrologo]';
+            $parts[] = $backdrop.'[brandoutrologo]overlay=x='.$x.':y='.$y.':eval=frame:shortest=0:eof_action=pass:format=auto[brandcardlogo]';
+            $backdrop = '[brandcardlogo]';
+        }
+        $fadeOut = max(0, round($d - 0.45, 2));
+        $parts[] = $backdrop.'ass=outro.ass:fontsdir=fonts'.($card->grain() ? ',noise=alls=6:allf=t' : '').',fade=t=out:st='.$fadeOut.':d=0.45,format=yuv420p,setsar=1[brandoutro]';
+        $sound = $card->sound();
+        $parts[] = ($sound ?? 'anullsrc=r=48000:cl=stereo,atrim=duration='.$d).',aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=out:st='.$fadeOut.':d=0.45[brandsilence]';
+
+        return $parts;
     }
 
     /** Only the picture (when the sound is mapped straight from the source). */
@@ -231,9 +280,11 @@ final class BrandPlan
     /** The animated end card for this export's frame size. */
     public function card(): OutroCard
     {
-        return new OutroCard(in_array($this->outroStyle, OutroCard::STYLES, true) ? $this->outroStyle : 'pop', $this->frame['w'], $this->frame['h'],
-            $this->logo !== null ? $this->logoSize : null, trim((string) $this->text), trim($this->outroText), $this->likeLabel, $this->followLabel, $this->outroColor, $this->font);
+        return $this->card ??= new OutroCard($this->outroDesign, $this->frame['w'], $this->frame['h'], $this->logo !== null ? $this->logoSize : null,
+            trim((string) $this->text), $this->locale, $this->labels, $this->font);
     }
+
+    private ?OutroCard $card = null;
 
     /** @return list<array{0: float, 1: float, 2: string}> */
     public function hopWindows(float $duration): array

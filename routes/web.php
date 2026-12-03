@@ -133,10 +133,15 @@ Route::middleware(['auth:web', EnsureCustomerAccess::class, 'auth.session', Ensu
     Route::prefix('settings/brand')->name('settings.brand')->controller(BrandKitController::class)->group(function (): void {
         Route::get('/', 'show');
         Route::get('/logo', 'logo')->middleware('throttle:120,1')->name('.logo');
+        Route::get('/backgrounds/{background}', 'background')->where('background', '[a-z0-9]{12}')->middleware('throttle:120,1')->name('.background');
+        Route::get('/outro-preview/{file}', 'previewFile')->middleware('throttle:120,1')->name('.preview.file');
+        Route::post('/outro-preview', 'preview')->middleware('throttle:20,1')->name('.preview');
         Route::middleware('throttle:20,1')->group(function (): void {
             Route::put('/', 'save')->name('.save');
             Route::post('/logo', 'saveLogo')->name('.logo.save');
             Route::delete('/logo', 'removeLogo')->name('.logo.remove');
+            Route::post('/backgrounds', 'saveBackground')->name('.background.save');
+            Route::delete('/backgrounds/{background}', 'removeBackground')->where('background', '[a-z0-9]{12}')->name('.background.remove');
         });
     });
     Route::get('/settings/preferences', [PreferencesController::class, 'show'])->name('settings.preferences');

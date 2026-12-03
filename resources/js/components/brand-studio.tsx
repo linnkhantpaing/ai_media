@@ -6,7 +6,8 @@ import { useBrandText, type BrandWord } from '@/lib/brand-i18n';
 import { failureCode, formatTime, mediaApi } from '@/lib/media-api';
 import { useMediaText } from '@/lib/media-i18n';
 import { useToast } from '@/lib/toast';
-import type { BrandKit, MediaSettings, MusicTrack, OutroStyle, PostKit } from '@/types/media';
+import { EndCardDesigner } from '@/components/end-card-designer';
+import type { BrandKit, MediaSettings, MusicTrack, PostKit } from '@/types/media';
 import '../../css/brand.css';
 
 type Change = <K extends keyof MediaSettings>(key: K, value: MediaSettings[K]) => void;
@@ -77,51 +78,8 @@ export function MarkControls({ value, onChange, disabled, kit }: { value: Mark &
     </div>;
 }
 
-const OUTRO_COLORS = ['#FFD400', '#FF3B5C', '#34E0A1', '#7C6CFF', '#FFFFFF'];
-
-/**
- * Animated preview of the end card, built with the same timings as the export (OutroCard on the
- * server): logo in, name and line, Like / Follow buttons popping and Like being tapped. Loops.
- */
-export function OutroPreview({ style, color, kit, vertical = false }: { style: OutroStyle; color: string; kit?: BrandKit | null; vertical?: boolean }) {
-    const b = useBrandText();
-    const [run, setRun] = useState(0);
-    useEffect(() => { const timer = setInterval(() => setRun(value => value + 1), 4200); return () => clearInterval(timer); }, []);
-    useEffect(() => { setRun(value => value + 1); }, [style, color]);
-    const name = kit?.handle.trim() ?? '';
-    const line = kit?.outro_text.trim() || kit?.placeholders?.outro_text || 'Follow for more';
-    const like = kit?.like_label.trim() || kit?.placeholders?.like_label || 'Like';
-    const follow = kit?.follow_label.trim() || kit?.placeholders?.follow_label || 'Follow';
-    const letter = (name.replace(/^[@#]+/, '')[0] ?? 'Z').toUpperCase();
-    return <div className={'bk-outro is-' + style + (vertical ? ' is-vertical' : '')} style={{ '--accent': color } as CSSProperties} aria-label={b('outroSection')}>
-        <div className="bk-outro-stage" key={run}>
-            <div className="bk-stage-scene bk-outro-bg" />
-            <div className="bk-o-center">
-                <div className="bk-o-mark">{style === 'pop' && <span className="bk-o-plate" />}{style === 'glow' && <span className="bk-o-glow" />}
-                    {kit?.logo ? <img src={kit.logo.url} alt="" className="bk-o-logo" /> : <span className="bk-o-mono">{letter}</span>}</div>
-                {style === 'slide' && <span className="bk-o-bar" />}
-                {name && <strong className="bk-o-name">{name}</strong>}
-                <span className="bk-o-line">{line}</span>
-                {style !== 'minimal' && <div className="bk-o-buttons"><span className="bk-o-btn is-like"><i className="bk-o-heart" /><b>{like}</b><em className="bk-o-ripple" /></span><span className="bk-o-btn is-follow"><i className="bk-o-plus" /><b>{follow}</b></span></div>}
-            </div>
-        </div>
-        <button type="button" className="bk-round bk-outro-replay" aria-label={b('replay')} title={b('replay')} onClick={() => setRun(value => value + 1)}><StudioIcon name="refresh" /></button>
-    </div>;
-}
-
-/** End card style, accent colour and its animated preview. */
-export function OutroControls({ style, color, onChange, kit, disabled, kitUrl, vertical = false }: { style: OutroStyle; color: string; onChange: (patch: { style?: OutroStyle; color?: string }) => void; kit?: BrandKit | null; disabled?: boolean; kitUrl?: string; vertical?: boolean }) {
-    const b = useBrandText();
-    return <div className="bk-outro-controls">
-        <OutroPreview style={style} color={color} kit={kit} vertical={vertical} />
-        <div className="bk-field"><span>{b('outroStyle')}</span><Chips label={b('outroStyle')} value={style} disabled={disabled} onChange={value => onChange({ style: value })} options={(['pop', 'glow', 'slide', 'minimal'] as const).map(key => [key, b(('outro_' + key) as BrandWord)])} /><small className="bk-hint">{b(('outroHint_' + style) as BrandWord)}</small></div>
-        <div className="bk-field"><span>{b('accent')}</span><div className="bk-swatches">{OUTRO_COLORS.map(value => <button key={value} type="button" disabled={disabled} aria-label={value} aria-pressed={color.toUpperCase() === value} className={color.toUpperCase() === value ? 'is-selected' : ''} style={{ background: value }} onClick={() => onChange({ color: value })} />)}<label className="bk-swatch-custom" title={b('accent')}><input type="color" disabled={disabled} value={color} onChange={e => onChange({ color: e.target.value.toUpperCase() })} /><StudioIcon name="edit" /></label></div></div>
-        {kitUrl && <small className="bk-muted"><StudioIcon name="edit" /><Link href={kitUrl}>{b('editTexts')}</Link></small>}
-    </div>;
-}
-
 /** Studio "Brand" tab (and the Shorts brand row). */
-export function BrandControls({ settings, change, disabled, kit, kitUrl, allowed, billingUrl, stage = false, vertical = false }: { settings: MediaSettings; change: Change; disabled: boolean; kit?: BrandKit | null; kitUrl?: string; allowed: boolean; billingUrl?: string; stage?: boolean; vertical?: boolean }) {
+export function BrandControls({ settings, change, disabled, kit, kitUrl, allowed, billingUrl, stage = false, vertical = false, project }: { settings: MediaSettings; change: Change; disabled: boolean; kit?: BrandKit | null; kitUrl?: string; allowed: boolean; billingUrl?: string; stage?: boolean; vertical?: boolean; project?: string }) {
     const b = useBrandText();
     const hasBrand = !!kit && (!!kit.logo || !!kit.handle.trim());
     const mark = markOf(settings);
@@ -139,8 +97,8 @@ export function BrandControls({ settings, change, disabled, kit, kitUrl, allowed
         {allowed && hasBrand && !kit?.logo && <p className="bk-muted"><StudioIcon name="info" />{b('usingText')} {kitUrl && <Link href={kitUrl}>{b('openBrandKit')}</Link>}</p>}
         {stage && hasBrand && <BrandStage mark={mark} kit={kit} vertical={vertical} />}
         <fieldset className="bk-fieldset" disabled={!allowed || !hasBrand || disabled}><MarkControls value={{ ...mark, outro: !!settings.brand_outro }} onChange={patch} kit={kit} disabled={!allowed || !hasBrand || disabled} />
-            {settings.brand_outro && hasBrand && <OutroControls style={settings.brand_outro_style ?? 'pop'} color={settings.brand_outro_color ?? '#FFD400'} kit={kit} kitUrl={kitUrl} vertical={vertical} disabled={!allowed || disabled}
-                onChange={next => { if (next.style) change('brand_outro_style', next.style); if (next.color) change('brand_outro_color', next.color); }} />}</fieldset>
+            {settings.brand_outro && hasBrand && kit && <section className="bk-endcard"><header className="bk-panel-head"><StudioIcon name="sparkles" /><div><strong>{b('endCard')}</strong><small>{b('endCardHint')}</small></div></header>
+                <EndCardDesigner design={settings.brand_outro_design ?? kit.defaults.outro_design} kit={kit} vertical={vertical} project={project} disabled={!allowed || disabled} onChange={design => change('brand_outro_design', design)} /></section>}</fieldset>
         <small className="bk-muted">{b('mp4Only')} {b('noCopyNote')}</small>
     </div>;
 }
