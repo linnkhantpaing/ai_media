@@ -13,6 +13,9 @@ use App\Jobs\ProcessMediaRun;
 use App\Models\MediaPreset;
 use App\Models\MediaProject;
 use App\Models\MediaRun;
+use App\Services\Brand\BrandKits;
+use App\Services\Brand\MusicLibrary;
+use App\Services\Brand\PostKits;
 use App\Services\Media\MediaNarrationFit;
 use App\Services\Media\MediaRunActions;
 use App\Services\Media\MediaRuntime;
@@ -20,6 +23,7 @@ use App\Services\Media\MediaStorage;
 use App\Services\Media\MediaUploads;
 use App\Services\Media\ProjectLibrary;
 use App\Services\Media\ProviderSettings;
+use App\Services\Media\QueueEstimate;
 use App\Services\Media\StorageSettings;
 use App\Services\Media\YouTubeImports;
 use App\Services\PackageCatalog;
@@ -431,6 +435,8 @@ class MediaProjectController extends Controller
             'planActive' => app(UsageLedger::class)->hasProcessingAccess(request()->user()),
             'billingUrl' => route('account.billing', absolute: false),
             'studioDefaults' => MediaSettings::defaults((int) request()->user()->id),
+            'brandKit' => app(BrandKits::class)->present(request()->user()), 'brandKitUrl' => route('settings.preferences', ['tab' => 'brand'], absolute: false),
+            'musicTracks' => app(MusicLibrary::class)->catalog(),
             'personalDefaults' => app(StudioPreferences::class)->overrides(request()->user(), $preset),
             'dictionaryUrl' => route('media.dictionary.save', absolute: false),
             'runtime' => $this->runtime->capabilities(),
@@ -461,10 +467,10 @@ class MediaProjectController extends Controller
             'storageDisk' => $project->storage_disk, 'fingerprint' => $project->fingerprint,
             'sourceType' => $project->source_type, 'sourceUrl' => $project->source_url,
             'import' => $project->source_type === 'youtube' ? ['stage' => $project->import_stage, 'downloadedBytes' => $project->imported_bytes, 'cancelRequested' => $project->import_cancel_requested] : null,
-            'shorts' => ShortsController::present($project),
+            'shorts' => ShortsController::present($project), 'postKit' => app(PostKits::class)->present($project),
             'hasOutput' => (bool) $project->output_path, 'hasAudio' => (bool) $project->audio_path, 'previewBusy' => $preview && in_array($preview->status, ['queued', 'running'], true), 'latestPreview' => $preview ? app(MediaToolsController::class)->data($preview) : null, 'hasSubtitles' => (bool) $project->subtitle_path,
             'run' => $run ? ['id' => $run->id, 'status' => $run->status, 'phase' => $run->phase, 'stage' => $run->stage, 'progress' => $run->progress, 'stageProgress' => $run->artifacts['stage_progress'] ?? 0, 'stages' => $run->stages ?? [], 'errorCode' => $run->error_code, 'cancelRequested' => $run->cancel_requested, 'retryAt' => $run->status === 'retry_waiting' ? ($run->artifacts['retry_at'] ?? null) : null,
-                'queue' => app(\App\Services\Media\QueueEstimate::class)->for($run)] : null,
+                'queue' => app(QueueEstimate::class)->for($run)] : null,
             'links' => [
                 'status' => $link('status'), 'upload' => $link('upload'), 'complete' => $link('complete'),
                 'update' => $link('update'), 'destroy' => $link('destroy'),

@@ -4,6 +4,8 @@ namespace App\Services\Media;
 
 use App\Exceptions\MediaFailure;
 use App\Models\MediaRun;
+use App\Services\Brand\BrandComposer;
+use App\Services\Brand\BrandPlan;
 use App\Support\MediaSettings;
 
 /**
@@ -41,13 +43,16 @@ class ShortsRenderer
             if ($watermark) {
                 array_push($args, '-i', resource_path('brand/zatlan-logo.png'));
             }
+            // Brand mark keeps clear of the platform buttons and caption area at the top and bottom.
+            $brand = app(BrandComposer::class)->plan($run, $settings, $directory, $width, $height, $length, ['top' => (int) round($height * 0.06), 'bottom' => (int) round($height * 0.1), 'avoid' => $watermark ? 'br' : null]);
+            array_push($args, ...$brand->inputs($watermark ? 2 : 1));
             array_push($args, '-filter_complex', $this->graph($settings['shorts_framing'], (float) ($clip['focus_x'] ?? 0.5), $width, $height, $length, $name.'.ass', $watermark,
-                (bool) $settings['shorts_cover']),
+                (bool) $settings['shorts_cover'], $brand),
                 '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30',
                 '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', '-map_metadata', '-1', '-threads', '2', $directory.'/'.$name.'.mp4');
             $offset = $done;
             $this->runtime->execute('ffmpeg', $args, directory: $directory, timeout: 900, cancelled: $cancelled,
-                progress: fn (int $percent) => $stage('render', false, (int) floor(($offset + $length * $percent / 100) / max(1, $total) * 100)), duration: $length);
+                progress: fn (int $percent) => $stage('render', false, (int) floor(($offset + $length * $percent / 100) / max(1, $total) * 100)), duration: $length + $brand->extraSeconds());
             $this->runtime->execute('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', (string) round(min($length * 0.3, 3), 2), '-i', $directory.'/'.$name.'.mp4', '-frames:v', '1', '-q:v', '3', $directory.'/'.$name.'.jpg'], directory: $directory, timeout: 60, cancelled: $cancelled);
             $done += $length;
             $results[] = ['index' => (int) ($clip['index'] ?? $number), 'title' => (string) ($clip['title'] ?? ''), 'start' => (float) $clip['start'], 'end' => (float) $clip['end'],
@@ -75,7 +80,7 @@ class ShortsRenderer
     /** Share of the source height kept when original subtitles are hidden: the strip below it is cut off. */
     public const SUBTITLE_FREE_SHARE = 0.76;
 
-    public function graph(string $framing, float $focus, int $width, int $height, float $length, string $ass, bool $watermark, bool $hideSubtitles = false): string
+    public function graph(string $framing, float $focus, int $width, int $height, float $length, string $ass, bool $watermark, bool $hideSubtitles = false, ?BrandPlan $brand = null): string
     {
         $focus = max(0, min(1, $focus));
         // Hiding the source's own burned-in subtitles cuts off the bottom strip before framing,
@@ -91,13 +96,18 @@ class ShortsRenderer
                 .'[fg]scale='.$width.':'.$height.':force_original_aspect_ratio=decrease[front];[back][front]overlay=(W-w)/2:(H-h)/2'
             : $input.'scale='.$width.':'.$height.':force_original_aspect_ratio=increase,crop='.$width.':'.$height.':(iw-'.$width.')*'.($framing === 'smart' ? round($focus, 3) : 0.5).':(ih-'.$height.')/2';
         $fadeOut = max(0, round($length - 0.25, 2));
-        $graph = $prefix.$video.',setsar=1,fps=30,ass='.$ass.':fontsdir=fonts,fade=t=in:st=0:d=0.2,fade=t=out:st='.$fadeOut.':d=0.25'.($watermark ? '[marked]' : '[v]');
+        $brand ??= BrandPlan::none();
+        // With an end card the clip runs straight into it (no fade to black); the card's background
+        // is the clip's picture before the captions.
+        $card = $brand->hasOutro();
+        $graph = $prefix.$video.',setsar=1,fps=30'.($card ? ',split=2[shortpicture][cardbackdrop];[shortpicture]' : ',').'ass='.$ass.':fontsdir=fonts,fade=t=in:st=0:d=0.2'
+            .($card ? '' : ',fade=t=out:st='.$fadeOut.':d=0.25').($watermark ? '[marked]' : '[pictured]');
         if ($watermark) {
             $logo = (int) round($width * 0.2);
-            $graph .= ';[1:v]scale='.$logo.':-2,format=rgba,colorchannelmixer=aa=0.6[logo];[marked][logo]overlay=W-w-'.(int) round($width * 0.04).':H-h-'.(int) round($height * 0.07).':format=auto[v]';
+            $graph .= ';[1:v]scale='.$logo.':-2,format=rgba,colorchannelmixer=aa=0.6[logo];[marked][logo]overlay=W-w-'.(int) round($width * 0.04).':H-h-'.(int) round($height * 0.07).':format=auto[pictured]';
         }
 
-        return $graph.';[0:a]aresample=48000,afade=t=in:st=0:d=0.15,afade=t=out:st='.$fadeOut.':d=0.25[a]';
+        return $graph.';[0:a]aresample=48000,afade=t=in:st=0:d=0.15,afade=t=out:st='.$fadeOut.':d=0.25[sound];'.$brand->finish('[pictured]', '[sound]', $length, $card ? '[cardbackdrop]' : null);
     }
 
     /** Display fonts for every caption style, plus Padauk for Burmese. */

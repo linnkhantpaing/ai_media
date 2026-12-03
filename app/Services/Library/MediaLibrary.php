@@ -213,7 +213,8 @@ class MediaLibrary
                 'youtube_paused' => 'YouTube link imports are paused for a while. Upload the video file instead, or try again later.',
                 'youtube_busy' => 'Many YouTube imports are running right now. Try again in a little while, or upload the video file.',
                 'youtube_daily_limit' => 'You have used today\'s YouTube link imports for your plan. Upload the video file, or try again tomorrow.',
-                'storage_limit', 'insufficient_storage' => 'Not enough storage left for this video. Free up space or upgrade your plan.',
+                'storage_limit' => 'Not enough storage left for this video. Free up space or upgrade your plan.',
+                'server_disk_low', 'insufficient_storage' => 'The server is short of working space right now. Try again in a few minutes.',
                 default => 'This video could not be sent to Studio. Try again, or upload the video file.',
             }]);
         }

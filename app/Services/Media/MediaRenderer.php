@@ -3,9 +3,13 @@
 namespace App\Services\Media;
 
 use App\Exceptions\MediaFailure;
+use App\Models\CustomerPackageAssignment;
 use App\Models\MediaRun;
 use App\Models\UsageRecord;
+use App\Services\Brand\BrandComposer;
+use App\Services\PackageCatalog;
 use App\Support\MediaSettings;
+use App\Support\StudioTesting;
 use Illuminate\Support\Facades\Storage;
 
 class MediaRenderer
@@ -57,15 +61,28 @@ class MediaRenderer
             $stage('render');
             $target = $directory.'/recap.mp4';
             $watermark = self::watermarked($run);
+            [$w, $h] = $this->dimensions($settings, $project->metadata);
+            $brand = app(BrandComposer::class)->plan($run, $settings, $directory, $w, $h, $renderDuration, $this->brandLayout($settings, $h, $watermark));
+            $audioChain = $settings['mode'] === 'subs' ? ($this->sourceAudioFilters($lines)[1] ?? null) : null;
+            $inputs = ['-i', $source, ...($watermark ? ['-i', resource_path('brand/zatlan-logo.png')] : [])];
+            array_push($inputs, ...$brand->inputs($watermark ? 2 : 1));
+            // With an end card, the picture is also taken before the subtitles, as the card's background.
+            $graph = $this->filters($settings, $project->metadata, $watermark, '[pictured]', $brand->hasOutro() ? '[cardbackdrop]' : null);
+            if ($brand->shapesAudio()) {
+                // Outro card and/or music: the sound is built in the graph too.
+                $graph .= ';[0:a:0]'.($audioChain ?? 'anull').'[sound];'.$brand->finish('[pictured]', '[sound]', $renderDuration, $brand->hasOutro() ? '[cardbackdrop]' : null);
+                $map = ['-map', '[v]', '-map', '[a]'];
+            } else {
+                $graph .= ';'.$brand->finishVideo('[pictured]');
+                $map = ['-map', '[v]', '-map', '0:a:0', ...($audioChain !== null ? ['-af', $audioChain] : [])];
+            }
             $this->runtime->execute('ffmpeg', [
-                '-nostdin', '-v', 'error', '-y', '-i', $source,
-                ...($watermark ? ['-i', resource_path('brand/zatlan-logo.png')] : []),
-                '-filter_complex', $this->filters($settings, $project->metadata, $watermark),
-                ...($settings['mode'] === 'subs' ? $this->sourceAudioFilters($lines) : []),
-                '-map', '[v]', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'fast', '-crf', '21',
+                '-nostdin', '-v', 'error', '-y', ...$inputs,
+                '-filter_complex', $graph,
+                ...$map, '-c:v', 'libx264', '-preset', 'fast', '-crf', '21',
                 '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
                 '-map_metadata', '-1', '-threads', '2', $target,
-            ], directory: $directory, timeout: 1400, cancelled: $cancelled, progress: fn (int $percent) => $stage('render', false, $percent), duration: $renderDuration);
+            ], directory: $directory, timeout: 1400, cancelled: $cancelled, progress: fn (int $percent) => $stage('render', false, $percent), duration: $renderDuration + $brand->extraSeconds());
             $video = $base.'recap.mp4';
             $stage('render', true);
         }
@@ -395,6 +412,22 @@ class MediaRenderer
         return $settings;
     }
 
+    /** Whether the plan the run was reserved under includes a package feature (always in local Studio testing). */
+    public static function planAllows(MediaRun $run, string $feature): bool
+    {
+        if (StudioTesting::enabled()) {
+            return true;
+        }
+
+        $definition = self::reservedDefinition($run);
+        if ($definition === [] && ! UsageRecord::where('media_run_id', $run->id)->exists()) {
+            // Render Preview has no reservation: it follows the customer's current plan, like the export will.
+            $definition = CustomerPackageAssignment::current()->where('user_id', $run->project?->user_id)->first()?->effectiveSnapshot()['definition'] ?? [];
+        }
+
+        return (bool) (PackageCatalog::features($definition)[$feature] ?? false);
+    }
+
     private static function reservedDefinition(MediaRun $run): array
     {
         $snapshot = UsageRecord::where('media_run_id', $run->id)->value('package_snapshot');
@@ -403,7 +436,19 @@ class MediaRenderer
         return is_array($snapshot['definition'] ?? null) ? $snapshot['definition'] : [];
     }
 
-    private function filters(array $settings, array $metadata, bool $watermark = false): string
+    /** Space the Brand Kit mark keeps free: burned-in subtitles at the top or bottom, and the ZATLAN watermark corner. */
+    private function brandLayout(array $settings, int $h, bool $watermark): array
+    {
+        $reserve = 0;
+        if ($settings['burn_subtitles'] && $settings['output'] === 'burn') {
+            $font = $settings['subtitle_size'] > 0 ? $settings['subtitle_size'] : max(18, (int) round($h * 0.038));
+            $reserve = max(15, (int) round($h * $settings['subtitle_lift'])) + (int) round($font * 2.4);
+        }
+
+        return ['top' => $settings['subtitle_position'] === 'top' ? $reserve : 0, 'bottom' => $settings['subtitle_position'] === 'bottom' ? $reserve : 0, 'avoid' => $watermark ? 'tr' : null];
+    }
+
+    private function filters(array $settings, array $metadata, bool $watermark = false, string $output = '[v]', ?string $backdrop = null): string
     {
         [$w, $h] = $this->dimensions($settings, $metadata);
         $filter = '';
@@ -426,13 +471,17 @@ class MediaRenderer
             $filter .= ';[base]null[covered]';
         }
 
-        $final = $watermark ? '[marked]' : '[v]';
-        $filter .= $settings['burn_subtitles'] ? ';[covered]ass=recap.ass:fontsdir=fonts'.$final : ';[covered]null'.$final;
+        $final = $watermark ? '[marked]' : $output;
+        if ($backdrop !== null) {
+            $filter .= ';[covered]split=2[coveredpicture]'.$backdrop;
+        }
+        $covered = $backdrop !== null ? '[coveredpicture]' : '[covered]';
+        $filter .= $settings['burn_subtitles'] ? ';'.$covered.'ass=recap.ass:fontsdir=fonts'.$final : ';'.$covered.'null'.$final;
         if ($watermark) {
             // Logo in the top-right corner (subtitles sit at the bottom), ~18% of the shorter side, 60% opacity.
             $width = max(64, (int) (round(min($w, $h) * 0.18 / 2) * 2));
             $margin = max(12, (int) round(min($w, $h) * 0.03));
-            $filter .= ';[1:v]scale='.$width.':-2,format=rgba,colorchannelmixer=aa=0.6[logo];[marked][logo]overlay=W-w-'.$margin.':'.$margin.':format=auto[v]';
+            $filter .= ';[1:v]scale='.$width.':-2,format=rgba,colorchannelmixer=aa=0.6[logo];[marked][logo]overlay=W-w-'.$margin.':'.$margin.':format=auto'.$output;
         }
 
         return $filter;

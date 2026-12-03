@@ -9,16 +9,17 @@ import {useToast} from '@/lib/toast';
 import {voiceLabel} from '@/lib/media-voices';
 import {languageNames,languageShort,usePreferenceText,type PreferenceWord} from '@/lib/preferences-i18n';
 import {AccountTab} from '@/components/preferences-account';
+import {BrandKitTab} from '@/components/brand-kit-tab';
 import {durationChoices,narrationLanguages,narrationStyles,outputFeature,outputsFor,subtitleLookOf,subtitleLooks,withWorkflow,workflowFeature,workflows,type StudioPreferenceValues,type SubtitleLookKey,type Workflow} from '@/lib/studio-defaults';
 import type {SharedData} from '@/types';
 import type {NameDictionaryEntry} from '@/types/media';
 import type {PreferencePreset,PreferencesData,PreferencesDraft} from '@/types/preferences';
 import '../../../css/preferences.css';
 
-type Tab='general'|'defaults'|'presets'|'dictionary';
+type Tab='general'|'defaults'|'presets'|'dictionary'|'brand';
 type Errors=Record<string,string[]>;
 type Text=(key:PreferenceWord)=>string;
-const tabs:Tab[]=['general','defaults','presets','dictionary'];
+const tabs:Tab[]=['general','defaults','presets','dictionary','brand'];
 const flags:Record<string,string>={my:'/images/flags/mm.svg',en:'/images/flags/gb.svg',th:'/images/flags/th.svg'};
 const styleImage=(style:string)=>'/images/narration-styles/'+style+'.jpg?v=supplied-20261117';
 const pageSize=10;
@@ -90,10 +91,10 @@ export default function Preferences({preferences}:{preferences:PreferencesData})
 
  return <AppLayout frame="preferences"><Head title={t('title')}/>
   <section className="pref-page">
-   <header className="pref-heading"><div><h1>{t('title')}</h1><p>{t('description')}</p></div>{header}</header>
+   <header className="pref-heading"><div><h1>{t('title')}</h1><p>{t('description')}</p></div>{tab==='brand'?null:header}</header>
    <nav className="pref-tabs" role="tablist" aria-label={t('title')}>
     {tabs.map(key=><button key={key} type="button" role="tab" id={'pref-tab-'+key} aria-controls={'pref-panel-'+key} aria-selected={tab===key} onClick={()=>changeTab(key)}>
-     <span>{t(key==='general'?'general':key==='defaults'?'studioDefaults':key==='presets'?'savedPresets':'nameDictionary')}</span>
+     <span>{key==='brand'?'Brand Kit':t(key==='general'?'general':key==='defaults'?'studioDefaults':key==='presets'?'savedPresets':'nameDictionary')}</span>
      {key==='presets'&&<b>{data.presets.length}/{data.limits.presets}</b>}
      {key==='dictionary'&&<b>{draft.dictionary.length}/{data.limits.dictionary}</b>}
     </button>)}
@@ -106,9 +107,10 @@ export default function Preferences({preferences}:{preferences:PreferencesData})
      <ResetDefaults onReset={()=>patchSettings(withWorkflow({...data.baseline},data.baseline.workflow))} t={t}/>
     </>}
     {tab==='presets'&&<PresetsTab data={data} current={draft.settings} onChanged={presetsChanged} t={t}/>}
+    {tab==='brand'&&<BrandKitTab allowed={data.features?.brand_logo!==false} billingUrl={data.billingUrl}/>}
     {tab==='dictionary'&&<DictionaryTab entries={draft.dictionary} onChange={setDictionary} errors={errors} limit={data.limits.dictionary} defaultLanguage={draft.settings.narration_lang} t={t}/>}
    </div>
-   {tab!=='general'&&tab!=='presets'&&<p className="pref-footnote"><StudioIcon name="info"/>{t('dictionaryNewProjects')}</p>}
+   {tab!=='general'&&tab!=='presets'&&tab!=='brand'&&<p className="pref-footnote"><StudioIcon name="info"/>{t('dictionaryNewProjects')}</p>}
   </section>
   <MediaDialog open={!!leaving} title={t('leaveTitle')} onClose={()=>setLeaving(null)} className="pref-confirm" animated>
    <p className="pref-confirm-body">{t('leaveBody')}</p>
