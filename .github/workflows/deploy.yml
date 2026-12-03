@@ -60,8 +60,8 @@ jobs:
 
           finish() {
             php artisan optimize --no-interaction
-            sudo systemctl reload php8.5-fpm
-            sudo supervisorctl restart ai-media-worker
+            sudo systemctl reload php8.5-fpm || true
+            sudo supervisorctl restart all || echo "Warning: worker restart failed"
             php artisan up
           }
 
