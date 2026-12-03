@@ -34,10 +34,7 @@ class MediaUploads
         app(UsageLedger::class)->checkUpload($userId, $data['size'], 'local');
         app(MediaStorage::class)->reserve($data['size']);
         $disk = Storage::disk('local');
-        $disk->makeDirectory('media');
-        if (disk_free_space($disk->path('')) < $data['size'] + 100 * 1024 * 1024) {
-            throw new MediaFailure('insufficient_storage');
-        }
+        app(DiskSpace::class)->ensure((int) $data['size']);
         $id = (string) Str::uuid();
         $extension = strtolower(pathinfo($data['filename'], PATHINFO_EXTENSION));
         $title = trim((string) ($data['title'] ?? ''));
@@ -70,7 +67,7 @@ class MediaUploads
             $path = Storage::disk('local')->path($project->source_path);
             $handle = fopen($path, 'c+b');
             if ($handle === false) {
-                throw new MediaFailure('insufficient_storage');
+                throw app(DiskSpace::class)->failedWrite();
             }
             try {
                 if (! flock($handle, LOCK_EX)) {
@@ -85,7 +82,7 @@ class MediaUploads
                 fflush($handle);
                 if ($written !== strlen($bytes)) {
                     ftruncate($handle, $size);
-                    throw new MediaFailure('insufficient_storage');
+                    throw app(DiskSpace::class)->failedWrite();
                 }
                 $project->forceFill(['uploaded_bytes' => $size + $written])->save();
 

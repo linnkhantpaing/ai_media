@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
 use App\Services\CustomerAccounts;
+use App\Services\Media\DiskSpace;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\OperationsTelemetry;
 use App\Services\Media\StorageSettings;
@@ -69,6 +70,9 @@ class ImportYouTubeVideo implements ShouldBeUnique, ShouldQueue
             $this->stage('checking');
             // The same video imported recently is copied from the kept copy: no download from YouTube.
             $kept = $guard->cached($project->source_url, $height);
+            if ($kept) {
+                app(DiskSpace::class)->ensure((int) $kept->bytes);
+            }
             if ($kept && $guard->restore($kept, $temporary)) {
                 $info = ['title' => (string) ($kept->title ?: 'YouTube video'), 'duration' => (float) $kept->duration];
                 if ($project->title === 'YouTube video') {
@@ -90,6 +94,7 @@ class ImportYouTubeVideo implements ShouldBeUnique, ShouldQueue
                 if ($project->title === 'YouTube video') {
                     MediaProject::whereKey($project->id)->where('title', 'YouTube video')->update(['title' => Str::limit(trim($info['title']), 250, '') ?: 'YouTube video']);
                 }
+                $this->fitToRealSize($project, $info['bytes'] ?? null);
                 $this->stage('downloading');
                 $download = $downloader->download($project->source_url, $directory, function (int $bytes, int $percent = 0): void {
                     MediaProject::whereKey($this->projectId)->where('status', 'importing')->where('import_cancel_requested', false)->update(['imported_bytes' => max(0, $bytes), 'source_progress' => 5 + (int) floor(min(100, max(0, $percent)) * 0.7)]);
@@ -149,6 +154,26 @@ class ImportYouTubeVideo implements ShouldBeUnique, ShouldQueue
             Log::error('YouTube import failed', ['project' => $project->id, 'exception' => $exception::class]);
             $this->finish('import_failed', 'youtube_unavailable');
         }
+    }
+
+    /**
+     * The import first held the plan's largest allowed size. With the real size known, it holds
+     * only that (+5% for the estimate), so the customer's storage and the workspace are not tied up,
+     * and the server disk is checked for the download plus its MP4 copy.
+     */
+    private function fitToRealSize(MediaProject $project, ?int $bytes): void
+    {
+        if ($bytes === null) {
+            app(DiskSpace::class)->ensure(2 * (int) $project->expected_bytes);
+
+            return;
+        }
+        $estimate = (int) ceil($bytes * 1.05);
+        if ($estimate > app(StorageSettings::class)->limits()['max_bytes']) {
+            throw new MediaFailure('too_large');
+        }
+        app(DiskSpace::class)->ensure(2 * $estimate);
+        MediaProject::whereKey($project->id)->where('status', 'importing')->where('expected_bytes', '>', $estimate)->update(['expected_bytes' => $estimate]);
     }
 
     public function failed(?Throwable $exception): void

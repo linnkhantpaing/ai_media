@@ -50,7 +50,24 @@ class YouTubeDownloader
             throw new MediaFailure('too_large');
         }
 
-        return ['title' => mb_substr((string) ($info['title'] ?? 'Video'), 0, 250), 'duration' => $duration, 'parts' => max(1, count($info['requested_formats'] ?? []))];
+        return ['title' => mb_substr((string) ($info['title'] ?? 'Video'), 0, 250), 'duration' => $duration, 'parts' => max(1, count($info['requested_formats'] ?? [])), 'bytes' => self::estimatedBytes($info)];
+    }
+
+    /** Size of the chosen video + audio formats as YouTube reports it (exact or approximate); null when unknown. */
+    public static function estimatedBytes(array $info): ?int
+    {
+        $size = fn (array $format): int => (int) ($format['filesize'] ?? $format['filesize_approx'] ?? 0);
+        $parts = is_array($info['requested_formats'] ?? null) ? $info['requested_formats'] : [$info];
+        $total = 0;
+        foreach ($parts as $part) {
+            $bytes = is_array($part) ? $size($part) : 0;
+            if ($bytes <= 0) {
+                return null;
+            }
+            $total += $bytes;
+        }
+
+        return $total > 0 ? $total : null;
     }
 
     public function download(string $url, string $directory, callable $progress, callable $cancelled, int $parts = 1, int $height = 1080): string
@@ -165,7 +182,7 @@ class YouTubeDownloader
         }
         if (! $process->isSuccessful()) {
             // YouTube asking the server to sign in / prove it is not a bot means it is limiting this server.
-            if (preg_match("/confirm you.?re not a bot|sign in to confirm|HTTP Error 429|Too Many Requests/i", $process->getErrorOutput().$process->getOutput())) {
+            if (preg_match('/confirm you.?re not a bot|sign in to confirm|HTTP Error 429|Too Many Requests/i', $process->getErrorOutput().$process->getOutput())) {
                 throw new MediaFailure('youtube_blocked');
             }
             throw new MediaFailure('youtube_unavailable');

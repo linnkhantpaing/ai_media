@@ -19,6 +19,9 @@ use Illuminate\Support\Str;
 
 class YouTubeImports
 {
+    /** Disk room a new link import needs before its real size is known. */
+    public const REQUEST_ROOM = 512 * 1024 * 1024;
+
     public function initialize(int $userId, array $data): MediaProject
     {
         $url = YouTubeUrl::normalize($data['url']) ?? throw new MediaFailure('invalid_youtube_url');
@@ -51,10 +54,10 @@ class YouTubeImports
             $policy['max_bytes'] = $reserve;
             app(MediaStorage::class)->reserve($reserve);
             $disk = Storage::disk('local');
-            $disk->makeDirectory('media');
-            if (disk_free_space($disk->path('')) < 2 * $reserve + 100 * 1024 * 1024) {
-                throw new MediaFailure('insufficient_storage');
-            }
+            // The real size is only known once the import job asks YouTube (it checks the disk again
+            // then); here only a kept copy's size, or a working minimum, has to fit.
+            $kept = app(YouTubeGuard::class)->cached($url, $policy['download_height']);
+            app(DiskSpace::class)->ensure($kept ? (int) $kept->bytes : min($reserve, self::REQUEST_ROOM));
             // Cache, plan daily limit, hourly cap and auto-pause (a kept video skips the limits).
             app(YouTubeGuard::class)->admit($userId, $url, $policy['download_height'], $definition);
             $id = (string) Str::uuid();
