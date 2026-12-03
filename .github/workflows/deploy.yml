@@ -1,0 +1,79 @@
+name: Deploy to EC2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Configure SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy ${{ github.sha }}
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "$EC2_USER@$EC2_HOST" bash -s -- "${{ github.sha }}" <<'DEPLOY'
+          set -euo pipefail
+          TARGET="$1"
+          APP_DIR=/var/www/ai_media
+          BACKUP_DIR="$HOME/backups"
+          cd "$APP_DIR"
+
+          PREVIOUS="$(git rev-parse HEAD)"
+          echo "==> Deploying $TARGET (currently $PREVIOUS)"
+          git fetch --prune origin
+
+          echo "==> Backing up the database"
+          mkdir -p "$BACKUP_DIR"
+          DB_DATABASE="$(grep -E '^DB_DATABASE=' .env | cut -d= -f2- | tr -d '"')"
+          DB_USERNAME="$(grep -E '^DB_USERNAME=' .env | cut -d= -f2- | tr -d '"')"
+          MYSQL_PWD="$(grep -E '^DB_PASSWORD=' .env | cut -d= -f2- | tr -d '"')" \
+            mysqldump --no-tablespaces --single-transaction -h 127.0.0.1 -u "$DB_USERNAME" "$DB_DATABASE" \
+            | gzip > "$BACKUP_DIR/ai_media-$(date +%Y%m%d-%H%M%S)-${PREVIOUS:0:7}.sql.gz"
+          ls -1t "$BACKUP_DIR"/ai_media-*.sql.gz | tail -n +11 | xargs -r rm --
+
+          build() {
+            git reset --hard "$1" &&
+            composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction &&
+            npm ci --ignore-scripts &&
+            npm run build
+          }
+
+          finish() {
+            php artisan optimize --no-interaction
+            sudo systemctl reload php8.5-fpm
+            sudo supervisorctl restart ai-media-worker
+            php artisan up
+          }
+
+          php artisan down --retry=30 || true
+
+          if build "$TARGET" && php artisan migrate --force --no-interaction; then
+            finish
+            echo "==> Deployed $(git rev-parse --short HEAD)"
+          else
+            echo "==> Deploy failed. Rolling back the code to $PREVIOUS; the database was not reset."
+            build "$PREVIOUS" || echo "Rollback build failed; check the server."
+            finish
+            exit 1
+          fi
+          DEPLOY
