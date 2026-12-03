@@ -132,3 +132,17 @@
 .bk-round:disabled{opacity:.4;cursor:not-allowed}
 .bk-round svg{width:15px;height:15px}
 @media(max-width:800px){.bk-admin-form{grid-template-columns:1fr}.bk-track{flex-wrap:wrap}}
+
+/* Finished export banner */
+.bk-ready{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 16px;padding:18px 20px;border-radius:18px;background:linear-gradient(120deg,color-mix(in srgb,var(--mint) 22%,var(--surface)),color-mix(in srgb,var(--mint) 6%,var(--surface)));box-shadow:0 8px 22px #00000040,0 0 26px color-mix(in srgb,var(--mint) 16%,transparent),inset 0 1px 0 #ffffff14;animation:bk-ready-in .45s ease-out both}
+.bk-ready-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;flex-shrink:0;background:var(--mint);color:#0b2220;box-shadow:0 0 0 7px color-mix(in srgb,var(--mint) 22%,transparent)}
+.bk-ready-icon svg{width:30px!important;height:30px!important;stroke-width:3}
+.bk-ready-text{flex:1;min-width:200px}
+.bk-ready-text strong{display:block;font-size:22px;line-height:1.35;font-weight:800;letter-spacing:-.3px}
+.bk-ready-text small{display:block;margin-top:3px;font-size:12px;color:var(--text-secondary)}
+.bk-ready-actions{display:flex;flex-wrap:wrap;gap:10px}
+.bk-ready-actions .bk-pill{min-height:42px;padding:9px 20px;font-size:13px}
+.bk-ready-actions .bk-pill svg{width:18px;height:18px}
+@keyframes bk-ready-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.bk-ready{animation:none}}
+@media(max-width:580px){.bk-ready{padding:14px;gap:12px}.bk-ready-icon{width:42px;height:42px}.bk-ready-text strong{font-size:18px}.bk-ready-actions{width:100%}.bk-ready-actions .bk-pill{flex:1}}

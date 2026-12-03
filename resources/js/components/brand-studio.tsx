@@ -192,7 +192,8 @@ export function PostKitPanel({ initial, allowed, billingUrl, clipTitles }: { ini
     </section>;
 }
 
-type ThumbSource = { label: string; video: string };
+/** A clean video to take frames from; start/end limit the frames to a clip of it. */
+type ThumbSource = { label: string; video: string; start?: number; end?: number; fallback?: string };
 const THUMB_FORMATS = { yt: [1280, 720], tt: [1080, 1920], fb: [1080, 1080] } as const;
 const THUMB_COLORS = ['#FFD400', '#FFFFFF', '#FF3B30', '#34E0A1'];
 
@@ -222,8 +223,14 @@ export function ThumbnailMaker({ sources, defaultTitle, logo, allowed, billingUr
     useEffect(() => { setTitle(current => current || defaultTitle); }, [defaultTitle]);
     useEffect(() => { void Promise.all(['800 64px "Padauk"', '800 64px "Noto Sans Myanmar Variable"'].map(font => document.fonts?.load(font).catch(() => []))).finally(() => setFontsReady(true)); }, []);
     useEffect(() => { if (!logo) return; const image = new Image(); image.onload = () => { logoImage.current = image; draw(); }; image.src = logo.url; }, [logo?.url]);
-    useEffect(() => { setReady(false); }, [source]);
-    useEffect(() => { const el = video.current; if (el && el.readyState >= 1) el.currentTime = Math.min(time, Math.max(0, (el.duration || 1) - 0.1)); }, [time]);
+    const [fallen, setFallen] = useState(false);
+    const clip = sources[source];
+    const videoUrl = fallen && clip?.fallback ? clip.fallback : clip?.video;
+    // A fallback (the export itself) is already cut to the clip, so its range is the whole file.
+    const from = fallen ? 0 : clip?.start ?? 0, to = fallen ? duration : clip?.end ?? duration;
+    const span = Math.max(0.1, to - from - 0.1);
+    useEffect(() => { setReady(false); setFallen(false); setTime(Math.min(3, span)); }, [source]);
+    useEffect(() => { const el = video.current; if (el && el.readyState >= 1) el.currentTime = from + Math.min(time, span); }, [time, from, span]);
     useEffect(() => { draw(); }, [title, layout, format, color, withLogo, ready, fontsReady]);
     function draw() {
         const el = video.current, target = canvas.current;
@@ -270,10 +277,10 @@ export function ThumbnailMaker({ sources, defaultTitle, logo, allowed, billingUr
         <header className="bk-card-head"><StudioIcon name="image" /><div><strong>{b('thumbnail')}</strong><small>{b('thumbnailHint')}</small></div></header>
         <div className="bk-thumb">
             <div className={'bk-thumb-canvas is-' + format} style={{ aspectRatio: cw + '/' + ch }}><canvas ref={canvas} width={cw} height={ch} aria-label={b('thumbnail')} />{!ready && <span className="bk-thumb-loading"><StudioIcon name="loader" className="is-spinning" /></span>}</div>
-            <video ref={video} key={sources[source]?.video} src={sources[source]?.video} preload="auto" muted playsInline hidden onLoadedMetadata={e => { setDuration(e.currentTarget.duration); e.currentTarget.currentTime = Math.min(time, Math.max(0, e.currentTarget.duration - 0.1)); }} onSeeked={() => { setReady(true); draw(); }} />
+            <video ref={video} key={videoUrl} src={videoUrl} onError={() => { if (!fallen && clip?.fallback) { setFallen(true); setWithLogo(false); } }} preload="auto" muted playsInline hidden onLoadedMetadata={e => { const d = e.currentTarget.duration; const start = fallen ? 0 : clip?.start ?? 0; setDuration(d); e.currentTarget.currentTime = start + Math.min(time, Math.max(0.1, (fallen ? d : clip?.end ?? d) - start - 0.1)); }} onSeeked={() => { setReady(true); draw(); }} />
             <div className="bk-thumb-controls">
                 {sources.length > 1 && <div className="bk-field"><span>{b('clipSource')}</span><SelectField label={b('clipSource')} value={String(source)} onChange={value => setSource(Number(value))} options={sources.map((item, i) => ({ value: String(i), label: item.label }))} /></div>}
-                <label className="bk-field bk-range"><span>{b('frame')}<b>{formatTime(time)}</b></span><input type="range" min={0} max={Math.max(0.1, duration - 0.1)} step={0.1} value={Math.min(time, Math.max(0.1, duration - 0.1))} onChange={e => setTime(Number(e.target.value))} /></label>
+                <label className="bk-field bk-range"><span>{b('frame')}<b>{formatTime(time)}</b></span><input type="range" min={0} max={span} step={0.1} value={Math.min(time, span)} onChange={e => setTime(Number(e.target.value))} /></label>
                 <label className="bk-field"><span>{b('headline')}</span><textarea rows={2} maxLength={90} value={title} onChange={e => setTitle(e.target.value)} /></label>
                 <div className="bk-field"><span>{b('layout')}</span><Chips label={b('layout')} value={layout} onChange={setLayout} options={[['bottom', b('layout_bottom')], ['center', b('layout_center')], ['left', b('layout_left')]]} /></div>
                 <div className="bk-field"><span>{b('format')}</span><Chips label={b('format')} value={format} onChange={setFormat} options={[['yt', b('format_yt')], ['tt', b('format_tt')], ['fb', b('format_fb')]]} /></div>
@@ -282,6 +289,15 @@ export function ThumbnailMaker({ sources, defaultTitle, logo, allowed, billingUr
                 <button type="button" className="bk-pill is-primary" disabled={!ready || !title.trim()} onClick={download}><StudioIcon name="download" />{b('downloadImage')}</button>
             </div>
         </div>
+    </section>;
+}
+
+/** Large "your video is ready" banner at the top of a finished export, with the main download. */
+export function ReadyBanner({ title, detail, download, downloadLabel, actions }: { title: string; detail: string; download?: string; downloadLabel: string; actions?: ReactNode }) {
+    return <section className="bk-ready" role="status" aria-live="polite">
+        <span className="bk-ready-icon"><StudioIcon name="check" /></span>
+        <div className="bk-ready-text"><strong>{title}</strong><small>{detail}</small></div>
+        <div className="bk-ready-actions">{actions}{download && <a className="bk-pill is-primary bk-ready-download" href={download}><StudioIcon name="download" />{downloadLabel}</a>}</div>
     </section>;
 }
 
