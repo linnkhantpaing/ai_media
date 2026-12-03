@@ -10,6 +10,7 @@ use App\Models\Package;
 use App\Models\PackageVersion;
 use App\Models\User;
 use App\Notifications\CustomerWelcome;
+use App\Services\Brand\BrandKits;
 use App\Services\Media\MediaStorage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -345,6 +346,7 @@ class CustomerAccounts
             if ($user->avatar_path) {
                 app(CustomerProfile::class)->removeAvatar($user);
             }
+            app(BrandKits::class)->purge($user->id);
             $payments = DB::table('payment_transactions')->where('user_id', $id)->pluck('id');
             $conversations = DB::table('support_conversations')->where('customer_id', $id)->pluck('id');
             $messages = DB::table('support_messages')->whereIn('conversation_id', $conversations)->pluck('id');

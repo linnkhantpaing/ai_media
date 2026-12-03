@@ -4,6 +4,8 @@ use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Brand\BrandKitController;
+use App\Http\Controllers\Brand\PostKitController;
 use App\Http\Controllers\CustomerBillingController;
 use App\Http\Controllers\CustomerDashboardController;
 use App\Http\Controllers\CustomerNotificationController;
@@ -122,9 +124,21 @@ Route::middleware(['auth:web', EnsureCustomerAccess::class, 'auth.session', Ensu
             Route::post('/retake', [RecapStudioController::class, 'retake'])->middleware('throttle:30,1')->name('media.retake');
             Route::patch('/shorts', [ShortsController::class, 'update'])->name('media.shorts.update');
             Route::patch('/script', [MediaProjectController::class, 'script'])->name('media.script');
+            Route::post('/post-kit', [PostKitController::class, 'regenerate'])->middleware('throttle:10,1')->name('media.postkit.regenerate');
         });
+        Route::get('/post-kit', [PostKitController::class, 'show'])->middleware('throttle:120,1')->name('media.postkit');
     });
 
+    Route::get('/media/music/{track}', [PostKitController::class, 'music'])->whereNumber('track')->middleware('throttle:120,1')->name('media.music');
+    Route::prefix('settings/brand')->name('settings.brand')->controller(BrandKitController::class)->group(function (): void {
+        Route::get('/', 'show');
+        Route::get('/logo', 'logo')->middleware('throttle:120,1')->name('.logo');
+        Route::middleware('throttle:20,1')->group(function (): void {
+            Route::put('/', 'save')->name('.save');
+            Route::post('/logo', 'saveLogo')->name('.logo.save');
+            Route::delete('/logo', 'removeLogo')->name('.logo.remove');
+        });
+    });
     Route::get('/settings/preferences', [PreferencesController::class, 'show'])->name('settings.preferences');
     Route::prefix('settings/preferences')->name('settings.preferences.')->controller(PreferencesController::class)->group(function (): void {
         Route::put('/', 'save')->middleware('throttle:30,1')->name('save');

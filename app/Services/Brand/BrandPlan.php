@@ -1,0 +1,332 @@
+<?php
+
+namespace App\Services\Brand;
+
+/**
+ * What a single MP4 export adds on top of the picture: the customer's mark (logo or channel
+ * name; in a corner, big and faint in the center, or hopping between corners), an outro card,
+ * and background music that ducks under speech. Builds the ffmpeg inputs and filter graph pieces;
+ * an empty plan passes the picture and sound through unchanged.
+ */
+final class BrandPlan
+{
+    public const OUTRO_SECONDS = 3.0;
+
+    /** Seconds the moving mark stays in each corner before hopping to the next. */
+    public const HOP_SECONDS = 9;
+
+    /** Moving mark path: diagonal hops, so one crop can never remove it. */
+    private const HOPS = ['tr', 'bl', 'tl', 'br'];
+
+    private ?int $logoInput = null;
+
+    private ?int $musicInput = null;
+
+    /**
+     * @param  array{w: int, h: int, margin: int, top: int, bottom: int}  $frame
+     */
+    public function __construct(
+        public readonly string $mark = 'off',
+        public readonly string $corner = 'tr',
+        public readonly string $size = 'm',
+        public readonly float $opacity = 0.8,
+        public readonly ?string $logo = null,
+        public readonly ?array $logoSize = null,
+        public readonly ?string $text = null,
+        public readonly bool $outro = false,
+        public readonly string $outroText = '',
+        public readonly ?string $music = null,
+        public readonly float $musicVolume = 0.3,
+        public readonly bool $duck = true,
+        public readonly array $frame = ['w' => 1920, 'h' => 1080, 'margin' => 38, 'top' => 0, 'bottom' => 0],
+    ) {}
+
+    public static function none(): self
+    {
+        return new self;
+    }
+
+    public function hasMark(): bool
+    {
+        return $this->mark !== 'off' && ($this->logo !== null || ($this->text ?? '') !== '');
+    }
+
+    /** The mark is drawn with libass (channel name) rather than an image overlay. */
+    public function textMark(): bool
+    {
+        return $this->hasMark() && $this->logo === null;
+    }
+
+    public function hasOutro(): bool
+    {
+        return $this->outro && ($this->logo !== null || ($this->text ?? '') !== '');
+    }
+
+    public function hasMusic(): bool
+    {
+        return $this->music !== null && $this->musicVolume > 0;
+    }
+
+    /** Sound has to go through the filter graph (outro silence or music mix). */
+    public function shapesAudio(): bool
+    {
+        return $this->hasOutro() || $this->hasMusic();
+    }
+
+    public function extraSeconds(): float
+    {
+        return $this->hasOutro() ? self::OUTRO_SECONDS : 0.0;
+    }
+
+    public function empty(): bool
+    {
+        return ! $this->hasMark() && ! $this->hasOutro() && ! $this->hasMusic();
+    }
+
+    /** Extra ffmpeg inputs; $next is the index the first one gets. */
+    public function inputs(int $next): array
+    {
+        $args = [];
+        if ($this->logo !== null && ($this->hasMark() || $this->hasOutro())) {
+            $this->logoInput = $next++;
+            array_push($args, '-i', $this->logo);
+        }
+        if ($this->hasMusic()) {
+            $this->musicInput = $next++;
+            array_push($args, '-stream_loop', '-1', '-i', $this->music);
+        }
+
+        return $args;
+    }
+
+    /**
+     * Graph that takes the finished picture ($video) and sound ($audio) of the main part and
+     * produces [v] and [a]. $duration is the main part's length in seconds.
+     */
+    public function finish(string $video, string $audio, float $duration): string
+    {
+        ['w' => $w, 'h' => $h] = $this->frame;
+        $parts = [];
+        $logoForMark = null;
+        $logoForOutro = null;
+        if ($this->logoInput !== null) {
+            $useMark = $this->hasMark();
+            $useOutro = $this->hasOutro();
+            if ($useMark && $useOutro) {
+                $parts[] = '['.$this->logoInput.':v]format=rgba,split=2[brandlogo1][brandlogo2]';
+                [$logoForMark, $logoForOutro] = ['[brandlogo1]', '[brandlogo2]'];
+            } elseif ($useMark) {
+                $logoForMark = '['.$this->logoInput.':v]';
+            } elseif ($useOutro) {
+                $logoForOutro = '['.$this->logoInput.':v]';
+            }
+        }
+
+        $marked = $video;
+        if ($this->hasMark()) {
+            $marked = '[brandmarked]';
+            array_push($parts, ...$this->markParts($video, $logoForMark, $marked));
+        }
+
+        $finalVideo = $marked;
+        $finalAudio = $audio;
+        $total = $duration;
+        if ($this->hasOutro()) {
+            $d = self::OUTRO_SECONDS;
+            $outro = 'color=c=0x0B0B0F:s='.$w.'x'.$h.':r=30:d='.$d.',format=rgba[brandcard]';
+            $card = '[brandcard]';
+            if ($logoForOutro !== null) {
+                [$ow, $oh] = $this->fit((int) round(min($w, $h) * 0.26), (int) round($w * 0.6));
+                $outro .= ';'.$logoForOutro.'scale='.$ow.':'.$oh.'[brandoutrologo];[brandcard][brandoutrologo]overlay=x=(W-w)/2:y='.max(0, (int) round($h * 0.40 - $oh / 2)).':format=auto[brandcard2]';
+                $card = '[brandcard2]';
+            }
+            $parts[] = $outro;
+            $parts[] = $card.'ass=outro.ass:fontsdir=fonts,fade=t=in:st=0:d=0.4,format=yuv420p,setsar=1[brandoutro]';
+            $parts[] = 'anullsrc=r=48000:cl=stereo,atrim=duration='.$d.',aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandsilence]';
+            $parts[] = $marked.'format=yuv420p,setsar=1[brandmain]';
+            $parts[] = $audio.'aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandmainaudio]';
+            $parts[] = '[brandmain][brandmainaudio][brandoutro][brandsilence]concat=n=2:v=1:a=1[brandjoined][brandjoinedaudio]';
+            $finalVideo = '[brandjoined]';
+            $finalAudio = '[brandjoinedaudio]';
+            $total += $d;
+        }
+
+        if ($this->hasMusic()) {
+            $total = round($total, 3);
+            $fade = max(0, round($total - 2.5, 3));
+            $parts[] = '['.$this->musicInput.':a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume='.round($this->musicVolume, 3)
+                .',atrim=duration='.$total.',afade=t=in:st=0:d=1.5,afade=t=out:st='.$fade.':d=2.5[brandmusic]';
+            $parts[] = $finalAudio.'aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[brandvoice]';
+            if ($this->duck) {
+                // Music dips while anyone speaks (narration or original dialogue) and comes back between phrases.
+                $parts[] = '[brandvoice]asplit=2[brandvoicemix][brandvoicekey]';
+                $parts[] = '[brandmusic][brandvoicekey]sidechaincompress=threshold=0.015:ratio=10:attack=15:release=400[brandducked]';
+                $parts[] = '[brandvoicemix][brandducked]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=false[a]';
+            } else {
+                $parts[] = '[brandvoice][brandmusic]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95:level=false[a]';
+            }
+        } else {
+            $parts[] = $finalAudio.'anull[a]';
+        }
+        $parts[] = $finalVideo.'null[v]';
+
+        return implode(';', $parts);
+    }
+
+    /** Only the picture (when the sound is mapped straight from the source). */
+    public function finishVideo(string $video): string
+    {
+        if (! $this->hasMark()) {
+            return $video.'null[v]';
+        }
+
+        return implode(';', $this->markParts($video, $this->logoInput !== null ? '['.$this->logoInput.':v]' : null, '[v]'));
+    }
+
+    /** @return list<string> graph parts that draw the mark on $video and output $out */
+    private function markParts(string $video, ?string $logo, string $out): array
+    {
+        if ($logo === null) {
+            return [$video.'ass=brand.ass:fontsdir=fonts'.$out];
+        }
+        [$lw, $lh] = $this->markSize();
+        [$x, $y] = $this->markPosition($lw, $lh);
+
+        return [$logo.'scale='.$lw.':'.$lh.',format=rgba,colorchannelmixer=aa='.round($this->opacity, 2).'[brandmark]',
+            $video.'[brandmark]overlay=x='.$x.':y='.$y.':eval='.($this->mark === 'moving' ? 'frame' : 'init').':format=auto'.$out];
+    }
+
+    /** Subtitle script for a channel-name mark (libass shapes Burmese and Thai correctly). */
+    public function markScript(float $duration): string
+    {
+        ['w' => $w, 'h' => $h] = $this->frame;
+        $short = min($w, $h);
+        $center = $this->mark === 'center';
+        $size = (int) round($short * ($center ? ['s' => 0.09, 'm' => 0.12, 'l' => 0.16] : ['s' => 0.035, 'm' => 0.045, 'l' => 0.06])[$this->size]);
+        $alpha = sprintf('%02X', (int) round((1 - $this->opacity) * 255));
+        $text = self::assText((string) $this->text);
+        $script = $this->assHeader($w, $h).'Style: Brand,Padauk,'.$size.',&H00FFFFFF,&H000000FF,&H00101010,&H64000000,-1,0,0,0,100,100,0,0,1,'.max(1, (int) round($size * 0.06)).',1,5,0,0,0,1'."\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+        $windows = $this->mark === 'moving' ? $this->hopWindows($duration) : [[0.0, $duration, $this->corner]];
+        foreach ($windows as [$start, $end, $corner]) {
+            [$x, $y, $align] = $center ? [(int) round($w / 2), (int) round($h / 2), 5] : $this->textAnchor($corner);
+            $script .= 'Dialogue: 0,'.self::assTime($start).','.self::assTime($end).',Brand,,0,0,0,,{\an'.$align.'\pos('.$x.','.$y.')\alpha&H'.$alpha.'&}'.$text."\n";
+        }
+
+        return $script;
+    }
+
+    /** Subtitle script for the outro card: channel name and the follow line. */
+    public function outroScript(): string
+    {
+        ['w' => $w, 'h' => $h] = $this->frame;
+        $short = min($w, $h);
+        $withLogo = $this->logo !== null;
+        $name = (int) round($short * 0.07);
+        $line = (int) round($short * 0.045);
+        $script = $this->assHeader($w, $h)
+            .'Style: Name,Padauk,'.$name.',&H00FFFFFF,&H000000FF,&H00101010,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1'."\n"
+            .'Style: Follow,Padauk,'.$line.',&H0000D4FF,&H000000FF,&H00101010,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1'."\n\n"
+            ."[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+        $end = self::assTime(self::OUTRO_SECONDS + 1);
+        if (($this->text ?? '') !== '') {
+            $script .= 'Dialogue: 0,0:00:00.00,'.$end.',Name,,0,0,0,,{\pos('.(int) round($w / 2).','.(int) round($h * ($withLogo ? 0.62 : 0.45)).')}'.self::assText((string) $this->text)."\n";
+        }
+        if (trim($this->outroText) !== '') {
+            $script .= 'Dialogue: 0,0:00:00.30,'.$end.',Follow,,0,0,0,,{\pos('.(int) round($w / 2).','.(int) round($h * ($withLogo ? 0.72 : 0.57)).')\fad(300,0)}'.self::assText($this->outroText)."\n";
+        }
+
+        return $script;
+    }
+
+    /** @return list<array{0: float, 1: float, 2: string}> */
+    public function hopWindows(float $duration): array
+    {
+        $start = array_search($this->corner, self::HOPS, true);
+        $windows = [];
+        for ($i = 0, $t = 0.0; $t < $duration; $i++, $t += self::HOP_SECONDS) {
+            $windows[] = [$t, min($duration, $t + self::HOP_SECONDS), self::HOPS[((int) $start + $i) % 4]];
+        }
+
+        return $windows;
+    }
+
+    /** @return array{0: int, 1: int} logo width and height in the frame */
+    public function markSize(): array
+    {
+        ['w' => $w, 'h' => $h] = $this->frame;
+        $short = min($w, $h);
+        if ($this->mark === 'center') {
+            return $this->fit((int) round($short * ['s' => 0.22, 'm' => 0.32, 'l' => 0.42][$this->size]), (int) round($w * 0.8));
+        }
+        $box = (int) round($short * ['s' => 0.07, 'm' => 0.10, 'l' => 0.14][$this->size]);
+
+        return $this->fit($box, (int) round($box * 2.6));
+    }
+
+    /** @return array{0: string, 1: string} overlay x and y (expressions for the moving mark) */
+    public function markPosition(int $lw, int $lh): array
+    {
+        ['w' => $w, 'h' => $h] = $this->frame;
+        if ($this->mark === 'center') {
+            return [(string) intdiv($w - $lw, 2), (string) intdiv($h - $lh, 2)];
+        }
+        if ($this->mark !== 'moving') {
+            return $this->cornerXY($this->corner, $lw, $lh);
+        }
+        $cycle = self::HOP_SECONDS * 4;
+        $start = (int) array_search($this->corner, self::HOPS, true);
+        $order = array_map(fn (int $i): array => $this->cornerXY(self::HOPS[($start + $i) % 4], $lw, $lh), range(0, 3));
+        $pick = fn (int $axis): string => "'if(lt(mod(t,{$cycle}),".self::HOP_SECONDS.'),'.$order[0][$axis].',if(lt(mod(t,'.$cycle.'),'.(self::HOP_SECONDS * 2).'),'.$order[1][$axis]
+            .',if(lt(mod(t,'.$cycle.'),'.(self::HOP_SECONDS * 3).'),'.$order[2][$axis].','.$order[3][$axis].")))'";
+
+        return [$pick(0), $pick(1)];
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function cornerXY(string $corner, int $lw, int $lh): array
+    {
+        ['w' => $w, 'h' => $h, 'margin' => $m, 'top' => $top, 'bottom' => $bottom] = $this->frame;
+        $x = str_ends_with($corner, 'l') ? $m : $w - $lw - $m;
+        $y = str_starts_with($corner, 't') ? $m + $top : $h - $lh - $m - $bottom;
+
+        return [(string) max(0, $x), (string) max(0, $y)];
+    }
+
+    /** @return array{0: int, 1: int, 2: int} x, y and ASS alignment of a corner text mark */
+    private function textAnchor(string $corner): array
+    {
+        ['w' => $w, 'h' => $h, 'margin' => $m, 'top' => $top, 'bottom' => $bottom] = $this->frame;
+
+        return match ($corner) {
+            'tl' => [$m, $m + $top, 7], 'tr' => [$w - $m, $m + $top, 9],
+            'bl' => [$m, $h - $m - $bottom, 1], default => [$w - $m, $h - $m - $bottom, 3],
+        };
+    }
+
+    /** @return array{0: int, 1: int} even size that fits the logo inside height $box and width $maxWidth */
+    private function fit(int $box, int $maxWidth): array
+    {
+        [$lw, $lh] = $this->logoSize ?? [1, 1];
+        $scale = min($box / max(1, $lh), $maxWidth / max(1, $lw));
+
+        return [max(2, (int) (round($lw * $scale / 2) * 2)), max(2, (int) (round($lh * $scale / 2) * 2))];
+    }
+
+    private function assHeader(int $w, int $h): string
+    {
+        return "[Script Info]\nScriptType: v4.00+\nPlayResX: {$w}\nPlayResY: {$h}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n"
+            ."Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n";
+    }
+
+    private static function assText(string $text): string
+    {
+        return str_replace(['\\', '{', '}'], ['＼', '｛', '｝'], trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $text)));
+    }
+
+    private static function assTime(float $seconds): string
+    {
+        $ticks = (int) round($seconds * 100);
+
+        return sprintf('%d:%02d:%02d.%02d', intdiv($ticks, 360000), intdiv($ticks, 6000) % 60, intdiv($ticks, 100) % 60, $ticks % 100);
+    }
+}

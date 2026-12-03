@@ -13,6 +13,8 @@ export interface MediaSettings {
     subtitle_color: string; subtitle_lift: number; max_video_speed: number;
     shorts_count?:number; shorts_length?:'short'|'medium'|'long'; shorts_framing?:'smart'|'center'|'blur'; caption_style?:CaptionStyle; caption_lang?:string;
     caption_title?:boolean; caption_words?:boolean; caption_position?:'upper'|'middle'|'lower'; caption_color?:string; caption_size?:number; caption_case?:'upper'|'normal'; shorts_cover?:boolean;
+    brand_mark?:'off'|'corner'|'center'|'moving'; brand_corner?:'tl'|'tr'|'bl'|'br'; brand_size?:'s'|'m'|'l'; brand_opacity?:number; brand_outro?:boolean;
+    music_track?:string; music_volume?:number; music_duck?:boolean;
 }
 export type CaptionStyle='pop'|'karaoke'|'bounce'|'neon'|'marker'|'typewriter'|'comic'|'minimal';
 export interface ShortBeat { start:number; end:number; text:string; highlight?:string }
@@ -26,12 +28,12 @@ export interface MediaProject {
     sourceType: 'upload' | 'youtube'; sourceUrl: string | null;
     import: { stage: string; downloadedBytes: number; cancelRequested: boolean } | null;
     metadata: { duration: number; width: number; height: number; aspect: string; audio: boolean; poster: boolean; output?: { format?: string; duration?: number; bytes: number; width?: number; height?: number; segments: number } } | null;
-    settings: MediaSettings; lines: MediaLine[]; shorts?: ShortExport[]; updatedAt: string; hasOutput: boolean; hasAudio: boolean; hasSubtitles: boolean; previewBusy: boolean; latestPreview: MediaPreview | null;
+    settings: MediaSettings; lines: MediaLine[]; shorts?: ShortExport[]; postKit?: PostKit | null; updatedAt: string; hasOutput: boolean; hasAudio: boolean; hasSubtitles: boolean; previewBusy: boolean; latestPreview: MediaPreview | null;
     run: { id: string; status: string; phase: string; stage: string; progress: number; stageProgress?:number; stages: Record<string, string>; errorCode: string | null; cancelRequested: boolean; retryAt?: string | null; queue?: { position: number; minutes: number } | null } | null;
     links: Record<'scenes' | 'retake' | 'styledSubtitles' | 'status' | 'upload' | 'complete' | 'update' | 'destroy' | 'uploadPage' | 'setup' | 'analysis' | 'start' | 'generate' | 'script' | 'retry' | 'cancel' | 'reopen' | 'importRetry' | 'importCancel' | 'source' | 'poster' | 'video' | 'audio' | 'previews' | 'subtitles' | 'shorts', string>;
 }
 export interface MediaPageProps {
-    testingMode?:boolean; features?:Record<string,boolean>|null; workflows?:Record<'movie'|'translate'|'subtitles'|'shorts',StudioWorkflowRule>|null; watermark?:boolean; maxResolution?:number|null; planActive?:boolean; billingUrl?:string; personalDefaults?:Partial<MediaSettings>; startPreset?:{id:number;name:string}|null; studioDefaults?:MediaSettings; initialProject: MediaProject | null; recentProjects?: MediaProject[];
+    testingMode?:boolean; features?:Record<string,boolean>|null; workflows?:Record<'movie'|'translate'|'subtitles'|'shorts',StudioWorkflowRule>|null; watermark?:boolean; maxResolution?:number|null; brandKit?:BrandKit; brandKitUrl?:string; musicTracks?:MusicTrack[]; planActive?:boolean; billingUrl?:string; personalDefaults?:Partial<MediaSettings>; startPreset?:{id:number;name:string}|null; studioDefaults?:MediaSettings; initialProject: MediaProject | null; recentProjects?: MediaProject[];
     runtime: { mediaReady: boolean; aiReady: boolean; backgroundSeparation: boolean; voices: string[]; youtubeReady: boolean };
     limits: { bytes: number; duration: number; chunkBytes: number };
     storage: { disk: string; ready: boolean; used: number; limit: number };
@@ -54,3 +56,9 @@ export interface TimingLine {index:number;original:number;voice:number;output:nu
 export interface MediaPreview {id:string;kind:'voice'|'video'|'timing'|'shorten'|'rewrite'|'fit';status:'queued'|'running'|'completed'|'failed'|'cancelled';progress:number;errorCode:string|null;cancelRequested:boolean;matchesCurrent:boolean;result:{retryAt?:string;work?:{phase:string;scene?:number;total:number;completed:number;attempt?:number};ready?:boolean;signature?:string;scenes?:MediaLine[];measurements?:{index:number;target:number;actual:number;ready:boolean;locked?:boolean;muted?:boolean}[];rate?:number;target?:number;sceneId?:string|null;duration?:number;line?:number;text?:string;originalHash?:string;lines?:TimingLine[];warningCount?:number}|null;links:{status:string;cancel:string;file:string|null}}
 
 export type StudioWorkflowRule={access:'included'|'locked'|'hidden';minutes:number|null;max_video_seconds:number|null;max_target_seconds:number|null;credits:number;total:number|null;used:number;reserved:number;available:number|null};
+
+export type BrandKitDefaults = {mark:'off'|'corner'|'center'|'moving'; corner:'tl'|'tr'|'bl'|'br'; size:'s'|'m'|'l'; opacity:number; outro:boolean};
+export type BrandKit = {logo:{url:string;width:number;height:number}|null; handle:string; outro_text:string; defaults:BrandKitDefaults};
+export type MusicTrack = {id:string; title:string; mood:string; duration:number; url:string};
+export type PostKitResult = {facebook:string; tiktok?:string; youtube_title?:string; youtube_description?:string; youtube_tags?:string[]; clips?:{clip:number;title:string;caption:string}[]};
+export type PostKit = {status:'queued'|'running'|'ready'|'failed'; language:string; result:PostKitResult|null; errorCode:string|null; regenerationsLeft:number; generatedAt:string|null; links:{status:string;regenerate:string}};

@@ -227,12 +227,16 @@ Worker တစ်ခုစီ နာမည် မတူရ (`%(process_num)02d` �
    - **Free Trial** (ကုန်ကျစရိတ် ထိန်းရန်): မိနစ် 15–30 · ဗီဒီယို အရှည်ဆုံး 5 မိနစ် · upload ≤ 500 MB · resolution 720p · concurrency 1 · queue 1–2 · storage 1 GB · watermark ✅
    - **YouTube link imports per day** — Free 3 · Paid 20 ခန့် (ဗလာ = အကန့်အသတ်မရှိ · 0 = မပေး)
    - **Paid plans** — workflow တိုင်း (Shorts Maker အပါအဝင်) ဖွင့်/ပိတ်နှင့် မိနစ် သတ်မှတ်ပါ
+   - **Advanced → Brand & posting** (Paid plan များတွင် ✅ — package အဟောင်းများတွင် မူလ ပိတ်ထားသည်):
+     **Own logo on videos (Brand Kit)** · **Post captions & thumbnail maker** · **Background Music**
    - **Top-up**
 8. **Reports → AI & Storage Costs → Prices & Rates** — token စျေး၊ R2 စျေး၊ USD→MMK, THB→MMK
 9. **Settings → Media Library** — YouTube Data API v3 key → Test connection
 10. **Settings → Media Library → YouTube downloads** — YouTube က server ကို မပိတ်ဆို့စေရန် (default တန်ဖိုးများ အဆင်ပြေသည်):
     တစ်နာရီ download 30 · download ကြား 20 စက္ကန့် · bot စစ်ဆေးမှု ဆက်တိုက် 3 ကြိမ်ဆိုလျှင် 45 မိနစ် ရပ် · cache 7 ရက် / 30 GB
     (ရပ်သွားလျှင် Admin notification ရောက်ပြီး ဤနေရာမှ **Resume now** နှိပ်နိုင်သည်)
+11. **Settings → Background Music** — သုံးခွင့်ရှိသော (royalty-free) တေးဂီတ ဖိုင်များ တင်ပါ (ခံစားချက် အမျိုးအစားအလိုက် ၂–၃ ပုဒ်စီ)။
+    ဖိုင်တိုင်းကို MP3 / အသံကျယ်မှု တူညီအောင် အလိုအလျောက် ပြောင်းပြီး R2 တွင် သိမ်းသည်
 
 ---
 
@@ -307,6 +311,7 @@ Worker server အသစ်တွင်:
 - [ ] AI အစစ်ဖြင့် end-to-end စမ်းပြီး — Long Movie, Translate, Subtitles, Shorts Maker, Media Library, Voice (style / polish / retake)
 - [ ] Load test (user အများ တစ်ပြိုင်နက်) — worker ၁ ခု တစ်နာရီ ဗီဒီယို ဘယ်နှခု ထုတ်နိုင်သည် တိုင်းပြီး
 - [ ] Free Trial / Paid package limit များ သတ်မှတ်ပြီး
+- [ ] Brand Kit logo ဖြင့် export တစ်ခု (ထောင့် / အလယ် / ရွေ့နေမည်)၊ outro card၊ background music၊ post caption (Gemini အစစ်)၊ thumbnail download စမ်းပြီး
 - [ ] SMTP test mail အောင်မြင်
 - [ ] Backup cron + restore တစ်ကြိမ် စမ်းပြီး
 - [ ] HTTPS, firewall, `APP_DEBUG=false`, `MEDIA_STUDIO_TESTING=false`

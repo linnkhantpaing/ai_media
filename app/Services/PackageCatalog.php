@@ -20,7 +20,7 @@ class PackageCatalog
      * an Existing Recap (narrated) and "subs" is Subtitles. "srt" covers the
      * SRT and styled ASS subtitle files.
      */
-    public const FEATURES = ['local', 'youtube', 'movie', 'subs', 'dub', 'mp4', 'srt', 'audio', 'script_edit', 'voice_preview', 'video_preview', 'subtitle_style', 'cover_subtitles', 'layout', 'keep_background', 'shorts'];
+    public const FEATURES = ['local', 'youtube', 'movie', 'subs', 'dub', 'mp4', 'srt', 'audio', 'script_edit', 'voice_preview', 'video_preview', 'subtitle_style', 'cover_subtitles', 'layout', 'keep_background', 'shorts', 'brand_logo', 'post_kit', 'music'];
 
     /**
      * Complete feature map for a package definition. Definitions published

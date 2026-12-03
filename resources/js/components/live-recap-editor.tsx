@@ -7,7 +7,8 @@ import {SelectField, OutputLinks} from '@/components/media-workflow';
 import {useRecapText} from '@/lib/recap-i18n';
 import {formatBytes, formatTime} from '@/lib/media-api';
 import {liveCaption, previewDimensions} from '@/lib/recap-preview';
-import type {MediaLine, MediaPreview, MediaProject, MediaSettings} from '@/types/media';
+import type {BrandKit, MediaLine, MediaPreview, MediaProject, MediaSettings} from '@/types/media';
+import {BrandMarkLayer, markOf} from '@/components/brand-studio';
 import '../../css/live-recap-editor.css';
 
 type Props = {
@@ -16,9 +17,10 @@ type Props = {
     disabled: boolean; dirty: boolean; preview: MediaPreview | null; onPreview: () => void; canPreview: boolean; canMoveCaption?: boolean; canMoveCover?: boolean;
     onUndo: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean; onReset: () => void;
     children: ReactNode; watchRequest?: number; onRetake?: () => void; retakeCount?: number;
+    brandKit?: BrandKit | null; avoidCorner?: string | null; after?: ReactNode;
 };
 
-export function LiveRecapEditor({project, settings, lines, selected, title, onSelect, onChange, disabled, dirty, preview, onPreview, canPreview, canMoveCaption = true, canMoveCover = true, onUndo, onRedo, canUndo, canRedo, onReset, children, watchRequest = 0, onRetake, retakeCount = 0}: Props) {
+export function LiveRecapEditor({project, settings, lines, selected, title, onSelect, onChange, disabled, dirty, preview, onPreview, canPreview, canMoveCaption = true, canMoveCover = true, onUndo, onRedo, canUndo, canRedo, onReset, children, watchRequest = 0, onRetake, retakeCount = 0, brandKit = null, avoidCorner = null, after = null}: Props) {
     const t = useRecapText();
     const {locale} = useMediaText();
     const player = useRef<HTMLVideoElement>(null), canvas = useRef<HTMLCanvasElement>(null), viewport = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -161,6 +163,9 @@ export function LiveRecapEditor({project, settings, lines, selected, title, onSe
         textShadow: '0 ' + ((settings.subtitle_shadow ?? 1) * scale) + 'px ' + ((settings.subtitle_shadow ?? 1) * scale) + 'px #000',
         ...(settings.subtitle_position === 'middle' ? {top: '50%', transform: 'translateY(-50%)'} : settings.subtitle_position === 'top' ? {top: Math.max(15 / outHeight, settings.subtitle_lift) * 100 + '%'} : {bottom: Math.max(15 / outHeight, settings.subtitle_lift) * 100 + '%'}),
     };
+    // Same space the export keeps free for burned-in subtitles (MediaRenderer::brandLayout).
+    const brandReserve = settings.burn_subtitles && settings.output === 'burn' ? Math.max(15, Math.round(outHeight * settings.subtitle_lift)) + Math.round((settings.subtitle_size || Math.max(18, Math.round(outHeight * .038))) * 2.4) : 0;
+    const brandMark = (() => {const mark = markOf(settings); return mark.mark === 'corner' && avoidCorner === mark.corner ? {...mark, corner: (mark.corner[0] + (mark.corner.endsWith('r') ? 'l' : 'r')) as typeof mark.corner} : mark;})();
     return <div className={'live-editor-layout'+(project.hasOutput||project.hasAudio||project.hasSubtitles?' has-downloads':'')}>
         <section className="live-preview-column">
             <div ref={shell} tabIndex={-1} style={{'--live-aspect-height':outHeight/outWidth} as CSSProperties} className={'live-preview-shell' + (expanded ? ' expanded' : '')} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-label={t('Live Preview')}>
@@ -171,6 +176,7 @@ export function LiveRecapEditor({project, settings, lines, selected, title, onSe
                         {!rendered && <canvas ref={canvas} width={Math.min(1600, outWidth)} height={Math.round(outHeight * Math.min(1600, outWidth) / outWidth)} aria-label={t('Live Preview')}/>}
                         {!rendered && mode === 'live' && settings.cover_mode === 'manual' && <div className={'live-cover-guide' + (dragging === 'cover' ? ' dragging' : '')} style={{top: settings.cover_top * 100 + '%', height: coverHeight * 100 + '%'}} onPointerDown={event => beginDrag(event, 'cover')} onPointerMove={drag} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)} title={t('Drag to reposition')}><span>{t('Cover')}</span></div>}
                         {!rendered && mode === 'live' && settings.burn_subtitles && caption && <div className="live-caption" style={captionStyle} onPointerDown={event => beginDrag(event, 'caption')} onPointerMove={drag} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)} title={t('Drag to reposition')}><span style={{background: settings.subtitle_background ? 'rgba(0,0,0,' + (settings.subtitle_opacity ?? .5) + ')' : undefined, padding: settings.subtitle_background ? Math.max(1, (settings.subtitle_outline ?? 2) * scale) : 0}}>{caption}</span></div>}
+                        {!rendered && mode === 'live' && <BrandMarkLayer mark={brandMark} kit={brandKit} width={outWidth} height={outHeight} top={settings.subtitle_position === 'top' ? brandReserve : 0} bottom={settings.subtitle_position === 'bottom' ? brandReserve : 0}/>}
                         {!rendered && safe && <div className="live-safe-area"><span>{t('Safe areas')}</span></div>}
                         {!mediaReady&&!failed&&<div className="live-media-loading" role="status"><StudioIcon name="loader" className="is-spinning"/><span>{t('Loading video…')}</span></div>}{failed && <p className="live-media-error" role="alert">{t('Preview could not load.')} <button type="button" onClick={() => {setFailed(false);setMediaReady(false); player.current?.load();}}>{t('Retry')}</button></p>}
                     </div>
@@ -185,6 +191,7 @@ export function LiveRecapEditor({project, settings, lines, selected, title, onSe
             <section className="live-project-info" aria-label={t('Project details')}><header><span><StudioIcon name="file"/><strong>{t('Project details')}</strong></span><small>{included.length} {t('Scenes')} · {settings.aspect} · {settings.output.toUpperCase()}</small></header><dl><div><dt>{t('Project Title')}</dt><dd title={title}>{title}</dd></div><div><dt>{t('Source Video')}</dt><dd>{formatTime(project.metadata?.duration ?? 0)} · {formatBytes(project.bytes)}</dd></div><div><dt>{t('Output resolution')}</dt><dd>{outWidth} × {outHeight}</dd></div><div><dt>{t('Narration Voice')}</dt><dd>{settings.mode === 'subs' ? '—' : voiceLabel(settings.voice,locale)}</dd></div></dl></section>
             {project.hasAudio && <audio controls preload="none" src={project.links.audio}/>}
             {(project.hasOutput || project.hasAudio || project.hasSubtitles) && <div className="live-downloads"><span className={'live-export-status'+(project.status==='completed'&&!dirty?' is-ready':'')} role="status"><StudioIcon name={project.status==='completed'&&!dirty?'check':'clock'}/>{t(project.status==='completed'&&!dirty?'Your output is ready':'Last completed export')}</span><OutputLinks project={project}/>{project.metadata?.output && 'styled' in project.metadata.output && !!project.metadata.output.styled && <a className="media-button" href={project.links.styledSubtitles}>ASS</a>}</div>}
+            {after}
         </section>
         <aside className="live-tools-column"><div className="live-tools-heading"><strong><StudioIcon name="sliders"/>{t('Editing tools')}</strong><div>{icon('undo', 'Undo', onUndo, undefined, disabled || !canUndo)}{icon('redo', 'Redo', onRedo, undefined, disabled || !canRedo)}{icon('reset', 'Reset tab', onReset, undefined, disabled)}</div></div>{children}<p className="live-tools-footnote"><span/>{t(dirty ? 'Unsaved changes' : 'Saved')}<small>{t('Visual changes update instantly')}</small></p></aside>
     </div>;

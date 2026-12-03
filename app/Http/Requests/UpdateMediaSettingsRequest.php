@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\MediaProject;
 use App\Services\Media\MediaBackground;
+use App\Services\Media\VoiceDirection;
 use App\Services\UsageLedger;
 use App\Support\MediaSettings;
 use App\Support\NameDictionary;
@@ -53,9 +54,9 @@ class UpdateMediaSettingsRequest extends FormRequest
             'settings.character_focus' => ['required_if:settings.story_order,character', 'nullable', 'string', 'max:200'],
             'settings.instructions' => ['sometimes', 'nullable', 'string', 'max:2000'],
             ...NameDictionary::rules('settings.name_dictionary', false),
-            'settings.voice_delivery' => ['sometimes', Rule::in(array_keys(\App\Services\Media\VoiceDirection::DELIVERIES))],
-            'settings.voice_polish' => ['sometimes', Rule::in(\App\Services\Media\VoiceDirection::POLISH)],
-            'settings.voice_engine' => ['sometimes', 'integer', Rule::in([1, \App\Services\Media\VoiceDirection::ENGINE])],
+            'settings.voice_delivery' => ['sometimes', Rule::in(array_keys(VoiceDirection::DELIVERIES))],
+            'settings.voice_polish' => ['sometimes', Rule::in(VoiceDirection::POLISH)],
+            'settings.voice_engine' => ['sometimes', 'integer', Rule::in([1, VoiceDirection::ENGINE])],
             'settings.voice_pitch' => ['sometimes', 'numeric', 'between:-4,4'],
             'settings.subtitle_font' => ['sometimes', Rule::in(['Padauk', 'Arial', 'Tahoma'])],
             'settings.subtitle_size' => ['sometimes', 'numeric', 'between:0,96'],
@@ -89,6 +90,14 @@ class UpdateMediaSettingsRequest extends FormRequest
             'settings.subtitle_color' => ['sometimes', 'regex:/^#[a-fA-F0-9]{6}$/'],
             'settings.subtitle_lift' => ['sometimes', 'numeric', 'between:0,0.5'],
             'settings.max_video_speed' => ['sometimes', 'numeric', 'between:1,2'],
+            'settings.brand_mark' => ['sometimes', Rule::in(MediaSettings::BRAND_MARKS)],
+            'settings.brand_corner' => ['sometimes', Rule::in(MediaSettings::BRAND_CORNERS)],
+            'settings.brand_size' => ['sometimes', Rule::in(MediaSettings::BRAND_SIZES)],
+            'settings.brand_opacity' => ['sometimes', 'numeric', 'between:0.1,1'],
+            'settings.brand_outro' => ['sometimes', 'boolean'],
+            'settings.music_track' => ['sometimes', 'nullable', 'regex:/^[0-9]{0,10}$/'],
+            'settings.music_volume' => ['sometimes', 'numeric', 'between:0,1'],
+            'settings.music_duck' => ['sometimes', 'boolean'],
         ];
     }
 
