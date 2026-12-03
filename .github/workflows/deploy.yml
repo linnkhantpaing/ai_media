@@ -49,7 +49,7 @@ jobs:
           MYSQL_PWD="$(grep -E '^DB_PASSWORD=' .env | cut -d= -f2- | tr -d '"')" \
             mysqldump --no-tablespaces --single-transaction -h 127.0.0.1 -u "$DB_USERNAME" "$DB_DATABASE" \
             | gzip > "$BACKUP_DIR/ai_media-$(date +%Y%m%d-%H%M%S)-${PREVIOUS:0:7}.sql.gz"
-          ls -1t "$BACKUP_DIR"/ai_media-*.sql.gz | tail -n +11 | xargs -r rm --
+          ls -1t "$BACKUP_DIR"/ai_media-*.sql.gz | tail -n +4 | xargs -r rm --
 
           build() {
             git reset --hard "$1" &&
