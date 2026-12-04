@@ -39,9 +39,10 @@ class YouTubeImports
                 throw new MediaFailure('youtube_tools_missing');
             }
             $policy = app(StorageSettings::class)->limits();
-            $assignment = User::findOrFail($userId)->currentPackageAssignment;
+            $owner = User::findOrFail($userId);
+            $assignment = $owner->currentPackageAssignment;
             $reserve = (int) $policy['max_bytes'];
-            $definition = $assignment && ! StudioTesting::enabled() ? $assignment->effectiveSnapshot()['definition'] : null;
+            $definition = $assignment && ! StudioTesting::for($owner) ? $assignment->effectiveSnapshot()['definition'] : null;
             $policy['download_height'] = YouTubeGuard::height($definition);
             if ($definition !== null) {
                 $reserve = min($reserve, (int) ($definition['max_upload_bytes'] ?? $reserve), max(0, (int) $definition['storage_bytes'] - app(UsageLedger::class)->allocatedStorage($userId)));

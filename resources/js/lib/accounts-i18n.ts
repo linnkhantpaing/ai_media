@@ -1,6 +1,15 @@
 import { usePage } from '@inertiajs/react';
 import type { SharedData } from '@/types';
 const words = {
+ newTester: ['Tester Account','Tester အကောင့်','บัญชีทดสอบ'],
+ testerTitle: ['New tester account','Tester အကောင့်အသစ်','บัญชีทดสอบใหม่'],
+ testerHint: ['For your own testing: every feature is on, there is no package, no minute or storage limit, and no email is sent.','ကိုယ်တိုင် စမ်းသပ်ရန် — Feature အားလုံး ဖွင့်ထားပြီး Package၊ မိနစ်နှင့် Storage ကန့်သတ်ချက် မရှိပါ။ Email မပို့ပါ။','สำหรับการทดสอบ: เปิดทุกฟีเจอร์ ไม่มีแพ็กเกจ ไม่จำกัดนาทีหรือพื้นที่ และไม่ส่งอีเมล'],
+ testerCreate: ['Create tester','Tester ဖန်တီးရန်','สร้างบัญชีทดสอบ'],
+ testerCreated: ['Tester account ready','Tester အကောင့် အဆင်သင့်ဖြစ်ပါပြီ','บัญชีทดสอบพร้อมแล้ว'],
+ testerCopyHint: ['Copy the login now. The password is not shown again.','Login အချက်အလက်ကို ယခု ကူးယူပါ။ Password ကို နောက်ထပ် မပြတော့ပါ။','คัดลอกข้อมูลเข้าสู่ระบบตอนนี้ รหัสผ่านจะไม่แสดงอีก'],
+ testerCopyAll: ['Copy email & password','Email နှင့် Password ကူးရန်','คัดลอกอีเมลและรหัสผ่าน'],
+ testerBadge: ['Tester · Unlimited','Tester · အကန့်အသတ်မဲ့','ทดสอบ · ไม่จำกัด'],
+ testerDone: ['Done','ပြီးပါပြီ','เสร็จสิ้น'],
  deletePermanently: ['Delete permanently','အပြီးဖျက်ရန်','ลบถาวร'],
  deleteTitle: ['Delete account permanently','အကောင့်ကို အပြီးဖျက်ရန်','ลบบัญชีถาวร'],
  deleteWarning: ['This removes the account and everything stored for it: projects and videos (cloud and server), profile photo, plan history, usage, payments and receipts, support chats and notifications. It cannot be undone. The email can be used for a new account afterwards.','ဤအကောင့်နှင့် သိမ်းထားသမျှ — Project နှင့် ဗီဒီယိုများ (R2 နှင့် server)၊ Profile ပုံ၊ Plan မှတ်တမ်း၊ Usage၊ ငွေပေးချေမှုနှင့် ပြေစာ၊ Support စကားပြောနှင့် Notification များ — အားလုံးကို ဖျက်ပါမည်။ ပြန်ယူ၍ မရပါ။ ဖျက်ပြီးနောက် ဤ email ဖြင့် အကောင့်အသစ် ဖွင့်နိုင်ပါသည်။','การดำเนินการนี้จะลบบัญชีและทุกอย่างที่เก็บไว้: โปรเจกต์และวิดีโอ (คลาวด์และเซิร์ฟเวอร์) รูปโปรไฟล์ ประวัติแพ็กเกจ การใช้งาน การชำระเงินและใบเสร็จ แชทซัพพอร์ตและการแจ้งเตือน ไม่สามารถกู้คืนได้ หลังจากนั้นสามารถใช้อีเมลนี้สร้างบัญชีใหม่ได้'],

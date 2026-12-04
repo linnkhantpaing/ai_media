@@ -325,7 +325,9 @@ class RecapStudioTest extends TestCase
             $directory = Storage::disk('local')->path('media/'.$project->id.'/runs/'.$run->id.'/'.$mode);
             mkdir($directory, 0755, true);
             $result = app(MediaRenderer::class)->render($run, $directory, fn () => null, fn () => false);
-            $this->assertEqualsWithDelta(2, $result['metadata']['duration'], .2);
+            // Dub: the muted scene keeps its planned 1 s; the voiced scene shrinks toward its 0.7 s voice
+            // (clip at most 1.35x faster) instead of stretching the voice.
+            $this->assertEqualsWithDelta($mode === 'dub' ? 1 + 1 / 1.35 : 2, $result['metadata']['duration'], .15);
             $srt = file_get_contents($directory.'/recap.srt');
             $this->assertStringNotContainsString('Hidden caption', $srt);
             $this->assertStringContainsString('Visible caption', $srt);
