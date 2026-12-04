@@ -135,7 +135,9 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                     $this->finish($run, 'failed', $failure->reason);
                 }
             } catch (Throwable $exception) {
-                Log::error('Media run failed', ['run' => $run->id, 'exception' => $exception::class]);
+                Log::error('Media run failed', ['run' => $run->id, 'phase' => $run->phase, 'stage' => $run->stage, 'exception' => $exception::class,
+                    'message' => mb_substr($exception->getMessage(), 0, 2000), 'at' => $exception->getFile().':'.$exception->getLine(),
+                    'trace' => mb_substr($exception->getTraceAsString(), 0, 4000)]);
                 $this->finish($run, 'failed', 'processing_failed');
             }
         });
