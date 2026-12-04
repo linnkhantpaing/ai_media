@@ -93,6 +93,9 @@ class HandleInertiaRequests extends Middleware
     {
         $assignment = CustomerPackageAssignment::current()->where('user_id', $user->id)->first();
         $used = app(UsageLedger::class)->storageBytes($user->id);
+        if ($user->is_tester) {
+            return ['name' => null, 'type' => 'tester', 'status' => 'tester', 'days_left' => 0, 'ends_at' => null, 'storage' => ['used' => $used, 'total' => null]];
+        }
         if (! $assignment) {
             return ['name' => null, 'type' => null, 'status' => 'none', 'days_left' => 0, 'ends_at' => null, 'storage' => ['used' => $used, 'total' => null]];
         }
