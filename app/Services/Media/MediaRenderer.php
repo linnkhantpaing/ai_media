@@ -124,6 +124,11 @@ class MediaRenderer
         $allAudioMuted = collect($run->lines ?? [])->filter(fn (array $line): bool => $line['included'] ?? true)->every(fn (array $line): bool => $line['audio_muted'] ?? false);
         $audioOnly = in_array($settings['output'], ['mp3', 'wav'], true);
         $included = array_values(array_filter($run->lines ?? [], fn (array $line): bool => $line['included'] ?? true));
+        // Audio often runs a little past the last video frame (e.g. video 57.90 s, audio 57.98 s).
+        // A piece that starts after the last frame has no picture to encode, so the tail stops at the
+        // last frame and any scene starting after it shows a held last frame instead.
+        $videoEnd = $audioOnly ? null : $this->videoEnd($source, (float) $run->project->metadata['duration']);
+        $sourceEnd = min((float) $run->project->metadata['duration'], $videoEnd ?? PHP_FLOAT_MAX);
         foreach ($included as $lineIndex => $line) {
             if ($cancelled()) {
                 throw new MediaFailure('cancelled');
@@ -148,6 +153,20 @@ class MediaRenderer
             $voice = $prepared['path'];
             $voiceLength = $prepared['duration'];
             $original = $line['end'] - $line['start'];
+            if ($settings['workflow'] !== 'movie') {
+                // Dubbing keeps the original picture and timing untouched: the voice starts with the
+                // original speech, may continue into the quiet gap before the next speech, and is sped
+                // up (pitch preserved) only when it would still overlap the next speech.
+                $window = max($original, min($included[$lineIndex + 1]['start'] ?? $sourceEnd, $sourceEnd) - $line['start']);
+                $pieces[] = ['start' => $line['start'], 'length' => $window, 'duration' => $window, 'voice' => $voice, 'voice_duration' => $prepared['raw_duration'], 'muted' => (bool) ($line['audio_muted'] ?? false)];
+                $spoken = min($window, max($original, $voiceLength));
+                $translated[] = [...$line, 'start' => $timeline, 'end' => $timeline + $spoken];
+                $timeline += $window;
+                $cursor = $line['start'] + $window;
+                $progress((int) floor(($lineIndex + 1) / count($included) * 50));
+
+                continue;
+            }
             $duration = self::sceneDuration($line, $settings, $voiceLength);
             $pieces[] = ['start' => $line['start'], 'length' => $original, 'duration' => $duration, 'voice' => $voice, 'voice_duration' => $prepared['raw_duration'], 'muted' => (bool) ($line['audio_muted'] ?? false)];
             $translated[] = [...$line, 'start' => $timeline, 'end' => $timeline + $duration];
@@ -155,11 +174,7 @@ class MediaRenderer
             $cursor = $line['end'];
             $progress((int) floor(($lineIndex + 1) / count($included) * 50));
         }
-        // Audio often runs a little past the last video frame (e.g. video 57.90 s, audio 57.98 s).
-        // A piece that starts after the last frame has no picture to encode, so the tail stops at the
-        // last frame and any scene starting after it shows a held last frame instead.
-        $videoEnd = $audioOnly ? null : $this->videoEnd($source, (float) $run->project->metadata['duration']);
-        $tail = min((float) $run->project->metadata['duration'], $videoEnd ?? PHP_FLOAT_MAX) - $cursor;
+        $tail = $sourceEnd - $cursor;
         if ($settings['workflow'] !== 'movie' && $tail > 0.04) {
             $pieces[] = ['start' => $cursor, 'length' => $tail, 'duration' => $tail, 'voice' => null, 'muted' => $allAudioMuted];
         }

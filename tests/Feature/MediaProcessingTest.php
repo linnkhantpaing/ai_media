@@ -110,7 +110,7 @@ class MediaProcessingTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_full_dub_uses_real_audio_processing_and_extends_video_to_keep_all_narration(): void
+    public function test_full_dub_uses_real_audio_processing_and_keeps_the_original_video_length(): void
     {
         $this->fakeProvider(speechDuration: 2.4);
         $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub', 'review_before_render' => false, 'aspect' => '9:16', 'fill' => 'blur']]);
@@ -118,13 +118,15 @@ class MediaProcessingTest extends TestCase
         (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
         $project->refresh();
         $this->assertSame('completed', $project->status, (string) $project->error_code);
-        $this->assertGreaterThan(5, $project->metadata['output']['duration']);
+        $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15, 'Dubbing never lengthens or slows the original video.');
         $this->assertSame(240, $project->metadata['output']['width']);
         $this->assertSame(426, $project->metadata['output']['height']);
         Http::assertSentCount(4);
         $srt = Storage::disk('local')->get($project->subtitle_path);
-        $this->assertSame(1, preg_match('/00:00:00,200 --> 00:00:02,(\d{3})/', $srt, $end));
-        $this->assertEqualsWithDelta(600, (int) $end[1], 30, 'Captions must cover the complete voice after sub-frame edge-silence trimming.');
+        // The 2.4 s voice for 0.2–1.0 s is sped up to end where the next speech starts (1.3 s).
+        $this->assertSame(1, preg_match('/00:00:00,200 --> 00:00:01,(\d{3})/', $srt, $end));
+        $this->assertEqualsWithDelta(300, (int) $end[1], 30, 'The caption covers the voice up to the next speech.');
+        $this->assertStringContainsString('00:00:01,300 --> ', $srt);
     }
 
     public function test_crop_pad_and_manual_cover_render_real_readable_files(): void

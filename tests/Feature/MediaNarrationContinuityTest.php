@@ -52,6 +52,31 @@ class MediaNarrationContinuityTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_translate_keeps_original_timing_and_speaks_only_with_the_original_speech(): void
+    {
+        $project = MediaProject::factory()->create(['storage_disk' => 'local', 'metadata' => ['duration' => 10, 'width' => 160, 'height' => 120, 'audio' => true], 'lines' => [
+            ['index' => 0, 'start' => 1, 'end' => 2.5, 'text' => 'First line.', 'subtitle_text' => 'First line.', 'included' => true],
+            ['index' => 1, 'start' => 6, 'end' => 7, 'text' => 'Second line.', 'subtitle_text' => 'Second line.', 'included' => true],
+            ['index' => 2, 'start' => 7.6, 'end' => 8.6, 'text' => 'Third line.', 'subtitle_text' => 'Third line.', 'included' => true],
+        ]]);
+        Storage::disk('local')->makeDirectory(dirname($project->source_path));
+        app(MediaRuntime::class)->execute('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=160x120:r=30', '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=48000', '-t', '10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '2', Storage::disk('local')->path($project->source_path)]);
+        $this->voiceFixture('0.14*sin(2*PI*660*t)', 2.4);
+
+        [$file, $directory] = $this->render($project, MediaSettings::normalize(['mode' => 'dub', 'workflow' => 'translate', 'burn_subtitles' => false]));
+
+        $this->assertEqualsWithDelta(10, (float) app(MediaRuntime::class)->probe($file)['format']['duration'], 0.12, 'The original video length never changes.');
+        $this->assertLessThan(0.005, $this->rms($this->samples($file, 0.3, 0.4)), 'Quiet before the first speech.');
+        $this->assertGreaterThan(0.015, $this->rms($this->samples($file, 1.1, 0.2)), 'The voice starts with the original speech.');
+        $this->assertGreaterThan(0.015, $this->rms($this->samples($file, 3.0, 0.2)), 'A longer voice continues into the quiet gap instead of slowing the video.');
+        $this->assertLessThan(0.005, $this->rms($this->samples($file, 4.5, 0.6)), 'Quiet where nobody speaks.');
+        $this->assertGreaterThan(0.015, $this->rms($this->samples($file, 7.2, 0.2)), 'A voice that would overlap the next speech is sped up to fit before it.');
+        $this->assertLessThan(0.002, $this->tone($this->samples($file, 4.5, 0.6), 880), 'Original speech is never mixed back in.');
+        $srt = file_get_contents($directory.'/recap.srt');
+        $this->assertMatchesRegularExpression('/00:00:01,000 --> 00:00:03,[34]\d\d/', $srt, 'The caption follows the voice into the gap.');
+        $this->assertStringContainsString('00:00:06,000 --> 00:00:07,600', $srt);
+    }
+
     public function test_audio_running_past_the_last_video_frame_still_exports(): void
     {
         // Video ends at 9.9 s but audio runs to 10.0 s, and one scene starts after the last frame.
