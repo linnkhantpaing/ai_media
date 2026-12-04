@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 #[Hidden(['password', 'remember_token', 'account_creation_key', 'account_creation_fingerprint', 'recap_name_dictionary', 'studio_preferences', 'default_preset_id', 'avatar_path', 'avatar_profile_id', 'display_preferences'])]
 class User extends Authenticatable
 {
-    protected $attributes = ['account_status' => 'active', 'managed_account' => false, 'account_revision' => 1, 'auth_version' => 0];
+    protected $attributes = ['account_status' => 'active', 'managed_account' => false, 'is_tester' => false, 'account_revision' => 1, 'auth_version' => 0];
 
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -37,6 +37,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_admin' => 'boolean',
             'managed_account' => 'boolean',
+            'is_tester' => 'boolean',
             'last_login_at' => 'datetime',
             'account_revision' => 'integer',
             'auth_version' => 'integer',

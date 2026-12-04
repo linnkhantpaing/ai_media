@@ -173,6 +173,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/users/package-options', [UserAccountController::class, 'packageOptions'])->middleware('throttle:60,1')->name('users.package-options');
         Route::get('/users', [UserAccountController::class, 'index'])->name('users.index');
         Route::post('/users', [UserAccountController::class, 'store'])->middleware('throttle:30,1')->name('users.store');
+        Route::post('/users/testers', [UserAccountController::class, 'storeTester'])->middleware('throttle:30,1')->name('users.testers.store');
         Route::post('/users/{customer}/login-information', [UserAccountController::class, 'sendLoginInformation'])->whereNumber('customer')->middleware('throttle:10,1')->name('users.login-information');
         Route::get('/users/{customer}/avatar', [UserAccountController::class, 'avatar'])->whereNumber('customer')->middleware('throttle:600,1')->name('users.avatar');
         Route::get('/users/{customer}', [UserAccountController::class, 'show'])->whereNumber('customer')->name('users.show');

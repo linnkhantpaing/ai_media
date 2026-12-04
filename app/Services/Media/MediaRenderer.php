@@ -438,7 +438,7 @@ class MediaRenderer
     /** Whether the plan the run was reserved under includes a package feature (always in local Studio testing). */
     public static function planAllows(MediaRun $run, string $feature): bool
     {
-        if (StudioTesting::enabled()) {
+        if (StudioTesting::for($run->project?->user)) {
             return true;
         }
 

@@ -65,10 +65,10 @@ class MediaToolsController extends Controller
         $feature = match ($options['kind']) {
             'video' => 'video_preview', 'voice', 'timing' => 'voice_preview', default => 'script_edit'
         };
-        if (! StudioTesting::enabled() && $assignment && ! ($assignment->effectiveSnapshot()['definition']['features'][$feature] ?? false)) {
+        if (! StudioTesting::for($project->user) && $assignment && ! ($assignment->effectiveSnapshot()['definition']['features'][$feature] ?? false)) {
             throw ValidationException::withMessages(['kind' => 'This preview or editing tool is not included in your package.']);
         }
-        if ($options['kind'] === 'fit' && ! StudioTesting::enabled() && $assignment && ! ($assignment->effectiveSnapshot()['definition']['features']['voice_preview'] ?? false)) {
+        if ($options['kind'] === 'fit' && ! StudioTesting::for($project->user) && $assignment && ! ($assignment->effectiveSnapshot()['definition']['features']['voice_preview'] ?? false)) {
             throw ValidationException::withMessages(['kind' => 'Voice preview is required to measure narration timing.']);
         }
         abort_unless(($project->metadata['audio'] ?? false) && app(MediaRuntime::class)->available(), 422);
@@ -132,7 +132,7 @@ class MediaToolsController extends Controller
      */
     private function enforcePreviewLimit(MediaProject $project, string $kind): void
     {
-        if (StudioTesting::enabled() || ! in_array($kind, self::LIMITED_PREVIEWS, true)) {
+        if (StudioTesting::for($project->user) || ! in_array($kind, self::LIMITED_PREVIEWS, true)) {
             return;
         }
         $limit = $project->user->currentPackageAssignment?->effectiveSnapshot()['definition']['preview_daily_limit'] ?? null;

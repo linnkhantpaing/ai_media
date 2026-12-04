@@ -83,7 +83,7 @@ class CustomerAccounts
 
         $displayStatus = $user->account_status !== 'active' ? $user->account_status : ($package && ($package['expired'] || $package['ended']) ? 'expired' : ($package && $package['scheduled'] ? 'scheduled' : 'active'));
 
-        return ['display_status' => $displayStatus, 'package' => $package, 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'avatar_url' => CustomerProfile::adminAvatarUrl($user->id, $user->avatar_path), 'status' => $user->account_status, 'preferred_locale' => $user->preferred_locale ?? 'en', 'note' => $user->account_note ?? '', 'revision' => $user->account_revision, 'created_at' => $user->created_at?->toIso8601String(), 'updated_at' => $user->updated_at?->toIso8601String(), 'last_login_at' => $user->last_login_at?->toIso8601String(), 'managed' => (bool) $user->managed_account];
+        return ['display_status' => $displayStatus, 'package' => $package, 'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'avatar_url' => CustomerProfile::adminAvatarUrl($user->id, $user->avatar_path), 'status' => $user->account_status, 'preferred_locale' => $user->preferred_locale ?? 'en', 'note' => $user->account_note ?? '', 'revision' => $user->account_revision, 'created_at' => $user->created_at?->toIso8601String(), 'updated_at' => $user->updated_at?->toIso8601String(), 'last_login_at' => $user->last_login_at?->toIso8601String(), 'managed' => (bool) $user->managed_account, 'tester' => (bool) $user->is_tester];
     }
 
     public function mailReady(): bool
@@ -129,6 +129,35 @@ class CustomerAccounts
             }
 
             return ['customer' => $this->resource($customer), 'replayed' => false, 'delivery' => $delivery];
+        });
+    }
+
+    /**
+     * A testing account for the team: no package (so no minute, storage or feature limits), every
+     * feature on, and no login email. The admin copies the email and password from the result.
+     */
+    public function createTester(User $actor, array $data): array
+    {
+        $fingerprint = $this->fingerprint($actor, ['tester', $data]);
+
+        return Cache::lock('customer-create:'.$data['request_id'], 60)->block(5, function () use ($actor, $data, $fingerprint): array {
+            $existing = User::where('account_creation_key', $data['request_id'])->first();
+            if ($existing) {
+                abort_unless($existing->is_tester && hash_equals((string) $existing->account_creation_fingerprint, $fingerprint), 409, 'This request has already been used.');
+
+                return ['customer' => $this->resource($existing), 'replayed' => true];
+            }
+            $tester = DB::transaction(function () use ($actor, $data, $fingerprint): User {
+                $user = new User;
+                $user->forceFill(['name' => $data['name'], 'email' => $data['email'], 'password' => Hash::make($data['password']), 'is_admin' => false, 'managed_account' => false, 'is_tester' => true,
+                    'account_status' => 'active', 'preferred_locale' => $data['preferred_locale'] ?? 'my', 'email_verified_at' => now(), 'created_by_admin_id' => $actor->id,
+                    'account_creation_key' => $data['request_id'], 'account_creation_fingerprint' => $fingerprint])->save();
+                $this->event($user, $actor, 'created', ['status' => 'active', 'tester' => true]);
+
+                return $user->refresh();
+            });
+
+            return ['customer' => $this->resource($tester), 'replayed' => false];
         });
     }
 
@@ -193,6 +222,7 @@ class CustomerAccounts
                 return ['customer' => $this->resource($user), 'replayed' => true];
             }
             abort_unless($user->account_revision === (int) $data['revision'], 409, 'This account changed. Refresh and try again.');
+            abort_if($action === 'edit' && $user->is_tester, 422, 'Tester accounts have no package or profile changes. Delete it and create a new tester instead.');
             $metadata = [];
             if ($action === 'edit') {
                 $emailChanged = $user->email !== $data['email'];

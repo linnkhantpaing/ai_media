@@ -148,7 +148,7 @@ class StudioPreferences
      */
     public function features(User $user): ?array
     {
-        if (StudioTesting::enabled()) {
+        if (StudioTesting::for($user)) {
             return null;
         }
         $assignment = $user->currentPackageAssignment;

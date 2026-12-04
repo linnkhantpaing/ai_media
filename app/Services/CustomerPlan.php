@@ -54,7 +54,7 @@ class CustomerPlan
             'features' => PackageCatalog::features($definition),
             'workflows' => $snapshot ? array_map(fn (array $w): array => [...$w, 'available' => $active ? $w['available'] : 0], $this->ledger->workflowBalances($user->id, $assignment)) : null,
             'credits' => $credits, 'watermark' => (bool) ($definition['watermark'] ?? false),
-            'testing' => StudioTesting::enabled(), 'updated_at' => now()->toIso8601String(),
+            'testing' => StudioTesting::for($user), 'updated_at' => now()->toIso8601String(),
         ];
     }
 

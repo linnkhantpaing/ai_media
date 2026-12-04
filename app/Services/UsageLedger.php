@@ -27,7 +27,7 @@ class UsageLedger
         if ($user->account_status !== 'active') {
             return false;
         }
-        if ($user->is_admin || StudioTesting::enabled()) {
+        if ($user->is_admin || StudioTesting::for($user)) {
             return true;
         }
         $assignment = $user->currentPackageAssignment;
@@ -37,7 +37,7 @@ class UsageLedger
 
     public function featureErrors(MediaProject $project, array $settings, ?CustomerPackageAssignment $assignment = null): array
     {
-        if (StudioTesting::enabled()) {
+        if (StudioTesting::for($project->user)) {
             return [];
         }
         $assignment ??= CustomerPackageAssignment::current()->where('user_id', $project->user_id)->first();
@@ -162,7 +162,7 @@ class UsageLedger
 
     public function quote(MediaProject $project): ?array
     {
-        if (StudioTesting::enabled() || ! ($project->metadata['duration'] ?? 0)) {
+        if (StudioTesting::for($project->user) || ! ($project->metadata['duration'] ?? 0)) {
             return null;
         }
         $a = CustomerPackageAssignment::current()->where('user_id', $project->user_id)->first();
@@ -209,7 +209,7 @@ class UsageLedger
                 $this->invalid('This account cannot start processing.');
             }
             $assignment = CustomerPackageAssignment::current()->where('user_id', $user->id)->first();
-            if (! StudioTesting::enabled() && ($user->managed_account || $assignment) && (! $assignment || $assignment->status() !== 'active')) {
+            if (! StudioTesting::for($user) && ($user->managed_account || $assignment) && (! $assignment || $assignment->status() !== 'active')) {
                 $this->invalid('An active subscription is required.');
             }
             $snapshot = $assignment?->effectiveSnapshot();
@@ -228,7 +228,7 @@ class UsageLedger
             $anchor ? $prior->where('allowance_start', $anchor) : $prior->whereNull('allowance_start');
             $videos = $prior->exists() ? 0 : 1;
             $workflow = PackageCatalog::workflowOf(is_array($run->settings) ? $run->settings : []);
-            if ($assignment && ! StudioTesting::enabled()) {
+            if ($assignment && ! StudioTesting::for($user)) {
                 $rule = PackageCatalog::workflows($definition)[$workflow];
                 $label = PackageCatalog::LABELS[$workflow];
                 if ($rule['access'] !== 'included') {
@@ -285,7 +285,7 @@ class UsageLedger
             $user = User::lockForUpdate()->findOrFail($project->user_id);
             $record = UsageRecord::where('media_run_id', $run->id)->first();
             $definition = $record?->package_snapshot['definition'] ?? null;
-            if (! $definition || StudioTesting::enabled()) {
+            if (! $definition || StudioTesting::for($user)) {
                 return true;
             }
             $busy = MediaRun::whereHas('project', fn ($q) => $q->where('user_id', $user->id))->where('id', '!=', $run->id)
@@ -393,7 +393,7 @@ class UsageLedger
     {
         $user = User::findOrFail($userId);
         $a = $user->currentPackageAssignment;
-        if (! $a || StudioTesting::enabled()) {
+        if (! $a || StudioTesting::for($user)) {
             return;
         }
         $d = $a->effectiveSnapshot()['definition'] ?? [];
@@ -412,7 +412,7 @@ class UsageLedger
     {
         $user = User::findOrFail($project->user_id);
         $a = $user->currentPackageAssignment;
-        if (! $a || StudioTesting::enabled()) {
+        if (! $a || StudioTesting::for($user)) {
             return;
         }
         $limit = $a->effectiveSnapshot()['definition']['storage_bytes'] ?? null;

@@ -50,7 +50,7 @@ class MediaStorage
             $source = $relative === $project->source_path;
             if ($source) {
                 $assignment = $project->user->currentPackageAssignment;
-                $limit = StudioTesting::enabled() ? null : ($assignment?->effectiveSnapshot()['definition']['max_upload_bytes'] ?? null);
+                $limit = StudioTesting::for($project->user) ? null : ($assignment?->effectiveSnapshot()['definition']['max_upload_bytes'] ?? null);
                 if ($limit !== null && $bytes > $limit) {
                     throw new MediaFailure('too_large');
                 }
