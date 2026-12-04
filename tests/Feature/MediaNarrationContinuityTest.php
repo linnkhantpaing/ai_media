@@ -30,21 +30,24 @@ class MediaNarrationContinuityTest extends TestCase
         }
     }
 
-    public function test_short_narration_spans_both_five_second_scenes_at_slow_normal_and_fast_speed(): void
+    public function test_short_narration_is_never_drawn_out_and_the_clip_speeds_up_instead(): void
     {
         $project = $this->project();
         $this->voiceFixture('if(between(t,0.35,1.95),0.14*sin(2*PI*660*t),0)', 2.3);
         foreach ([0.5, 1, 2] as $speed) {
             $settings = MediaSettings::normalize(['mode' => 'dub', 'workflow' => 'movie', 'speech_rate' => $speed, 'burn_subtitles' => false]);
             [$file, $directory] = $this->render($project, $settings);
-            $duration = app(MediaRuntime::class)->probe($file)['format']['duration'];
-            $this->assertEqualsWithDelta(10, (float) $duration, 0.12);
-            foreach ([0.2, 2.5, 4.65, 4.94, 5.08, 7.5, 9.65] as $start) {
-                $samples = $this->samples($file, $start, 0.08);
-                $this->assertGreaterThan(0.015, $this->rms($samples), 'Voice must remain audible at '.$start.' seconds, speed '.$speed);
+            // Planned 5 s scenes shrink to the fastest clip speed (5 / 1.35 s) instead of stretching a 1.6 s voice.
+            $this->assertEqualsWithDelta(2 * 5 / 1.35, (float) app(MediaRuntime::class)->probe($file)['format']['duration'], 0.12);
+            foreach ([0.2, 3.95] as $start) {
+                $this->assertGreaterThan(0.015, $this->rms($this->samples($file, $start, 0.08)), 'Each scene starts with its voice, speed '.$speed);
             }
-            $this->assertGreaterThan(0.015, $this->tone($this->samples($file, 3, 0.5), 660), 'Time fitting must preserve the selected voice pitch.');
-            $this->assertStringContainsString('00:00:05,000 --> 00:00:10,000', file_get_contents($directory.'/recap.srt'));
+            $voiceEnd = 1.6 / $speed;
+            if ($voiceEnd < 3.2) {
+                $this->assertLessThan(0.005, $this->rms($this->samples($file, $voiceEnd + 0.15, 0.2)), 'The voice plays at the chosen speed and the rest of the scene stays quiet, speed '.$speed);
+            }
+            $this->assertGreaterThan(0.015, $this->tone($this->samples($file, 0.2, 0.3), 660), 'The voice keeps its pitch.');
+            $this->assertMatchesRegularExpression('/00:00:03,70\d --> 00:00:07,40\d/', file_get_contents($directory.'/recap.srt'));
         }
         Http::assertSentCount(2);
     }
@@ -125,17 +128,19 @@ class MediaNarrationContinuityTest extends TestCase
         $this->render($project, MediaSettings::normalize(['mode' => 'dub', 'workflow' => 'movie', 'burn_subtitles' => false]));
     }
 
-    public function test_long_voice_extends_the_scene_instead_of_cutting_words_and_fallback_preserves_pitch(): void
+    public function test_long_voice_extends_the_scene_short_voice_is_not_stretched_and_fallback_preserves_pitch(): void
     {
         $settings = MediaSettings::normalize(['workflow' => 'movie', 'voice_pitch' => 2]);
         $this->assertSame(7.0, MediaRenderer::sceneDuration(['start' => 0, 'end' => 5, 'planned_duration' => 5], $settings, 7.0));
         $this->assertSame(5.0, MediaRenderer::sceneDuration(['start' => 0, 'end' => 5], MediaSettings::normalize(['workflow' => 'translate']), 1.0));
+        $this->assertEqualsWithDelta(5 / 1.35, MediaRenderer::sceneDuration(['start' => 0, 'end' => 5, 'planned_duration' => 5], $settings, 2.0), .001);
+        $this->assertEqualsWithDelta(4.6 / MediaVoices::MIN_FILL, MediaRenderer::sceneDuration(['start' => 0, 'end' => 5, 'planned_duration' => 6], $settings, 4.6), .001);
         $voices = app(MediaVoices::class);
         (new \ReflectionProperty($voices, 'rubberband'))->setValue($voices, false);
         $path = Storage::disk('local')->path('fallback.wav');
         app(MediaRuntime::class)->execute('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=660:sample_rate=48000:duration=1', '-af', $voices->sceneFilter(1, 5, $settings), $path]);
-        $this->assertEqualsWithDelta(5, (float) app(MediaRuntime::class)->probe($path)['format']['duration'], .15);
-        $this->assertGreaterThan(.01, $this->tone($this->samples($path, 2, 1), 660 * pow(2, 2 / 12)));
+        $this->assertEqualsWithDelta(1, (float) app(MediaRuntime::class)->probe($path)['format']['duration'], .1, 'A short voice is never stretched over a longer scene.');
+        $this->assertGreaterThan(.01, $this->tone($this->samples($path, .2, .5), 660 * pow(2, 2 / 12)));
     }
 
     private function project(): MediaProject

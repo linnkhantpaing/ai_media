@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 
 class MediaRenderer
 {
-    public const AUDIO_REVISION = 'continuous-scene-audio-v1';
+    public const AUDIO_REVISION = 'continuous-scene-audio-v2';
 
     public function __construct(private MediaRuntime $runtime, private GeminiClient $gemini, private MediaStorage $storage) {}
 
@@ -238,9 +238,17 @@ class MediaRenderer
             return (float) ($line['planned_duration'] ?? $sourceDuration);
         }
 
-        return $settings['workflow'] === 'movie'
-            ? max($voiceDuration, $sourceDuration / $settings['max_video_speed'], (float) ($line['planned_duration'] ?? $sourceDuration))
-            : max($voiceDuration, $sourceDuration);
+        if ($settings['workflow'] !== 'movie') {
+            return max($voiceDuration, $sourceDuration);
+        }
+        // A planned length longer than the voice shortens toward the voice (the clip plays a little
+        // faster, up to max_video_speed) so the voice is never drawn out to fill the plan.
+        $planned = (float) ($line['planned_duration'] ?? $sourceDuration);
+        if ($voiceDuration > 0 && ! ($line['audio_muted'] ?? false)) {
+            $planned = min($planned, $voiceDuration / MediaVoices::MIN_FILL);
+        }
+
+        return max($voiceDuration, $sourceDuration / $settings['max_video_speed'], $planned);
     }
 
     private function tempo(float $rate): string
