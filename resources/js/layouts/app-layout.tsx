@@ -104,13 +104,14 @@ function PlanFooter({ badge, href, onNavigate }: { badge: NonNullable<SharedData
     const total = badge.storage?.total ?? null;
     const share = total ? Math.min(100, (used / total) * 100) : 0;
     const size = (bytes: number) => { const units = ['B', 'KB', 'MB', 'GB', 'TB']; let value = bytes; let unit = 0; while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; } return number(value, value < 10 && unit > 0 ? 2 : 1) + ' ' + units[unit]; };
-    const chip = badge.status === 'none' ? t('sf_noPlan') : badge.type === 'trial' ? t('sf_free') : badge.name ?? t('sf_free');
+    const tester = badge.status === 'tester';
+    const chip = tester ? t('sf_tester') : badge.status === 'none' ? t('sf_noPlan') : badge.type === 'trial' ? t('sf_free') : badge.name ?? t('sf_free');
     const ends = badge.ends_at ? new Date(badge.ends_at) : null;
     const hours = ends ? Math.max(0, Math.ceil((ends.getTime() - Date.now()) / 3600000)) : 0;
-    const time = badge.status === 'active' ? (hours < 24 ? t('sf_hours', { n: hours }) : t('daysLeft', { n: badge.days_left })) : badge.status === 'upcoming' ? t('sf_upcoming') : badge.status === 'none' ? t('choosePlan') : t('sf_expired');
+    const time = tester ? t('sf_unlimited') : badge.status === 'active' ? (hours < 24 ? t('sf_hours', { n: hours }) : t('daysLeft', { n: badge.days_left })) : badge.status === 'upcoming' ? t('sf_upcoming') : badge.status === 'none' ? t('choosePlan') : t('sf_expired');
     const date = ends && badge.status === 'active' ? new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' }).format(ends) : null;
     const tone = share >= 90 ? 'is-full' : share >= 70 ? 'is-high' : '';
-    const state = badge.status === 'active' ? 'active' : badge.name ? 'ended' : 'none';
+    const state = badge.status === 'active' || tester ? 'active' : badge.name ? 'ended' : 'none';
     return <Link href={href} className={'studio-footer-row studio-plan-footer is-' + state} title={t('sf_storage') + ' · ' + size(used) + (total ? ' / ' + size(total) : '') + ' · ' + chip + ' · ' + time} onClick={onNavigate}>
         <span className="studio-footer-icon"><StudioIcon name="database" /></span>
         <div className="spf-body">

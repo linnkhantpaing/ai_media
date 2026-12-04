@@ -1,15 +1,29 @@
 <?php
 
+// A media tool path: the .env value when that file exists, else the bundled copy in storage/app/bin,
+// else the usual system locations (apt installs ffmpeg in /usr/bin), so a missing or mistyped .env
+// line never leaves the server without video tools.
+$tool = function (?string $configured, string $name): string {
+    $bundled = storage_path('app/bin/'.$name.(PHP_OS_FAMILY === 'Windows' ? '.exe' : ''));
+    foreach (array_filter([$configured, $bundled, '/usr/bin/'.$name, '/usr/local/bin/'.$name, '/opt/homebrew/bin/'.$name, '/snap/bin/'.$name]) as $candidate) {
+        if (@is_file($candidate)) {
+            return $candidate;
+        }
+    }
+
+    return $configured ?: $bundled;
+};
+
 return [
     'studio_testing' => (bool) env('MEDIA_STUDIO_TESTING', false),
     'storage_limit_bytes' => (int) env('MEDIA_STORAGE_LIMIT_BYTES', 4294967296),
     'max_upload_bytes' => (int) env('MEDIA_MAX_UPLOAD_BYTES', 2147483648),
     'max_duration_seconds' => (int) env('MEDIA_MAX_DURATION_SECONDS', 600),
-    'ytdlp' => env('YTDLP_PATH') ?: storage_path('app/bin/yt-dlp'.(PHP_OS_FAMILY === 'Windows' ? '.exe' : '')),
+    'ytdlp' => $tool(env('YTDLP_PATH'), 'yt-dlp'),
     'node_binary' => env('MEDIA_NODE_BINARY'),
     'chunk_bytes' => 4 * 1024 * 1024,
-    'ffmpeg' => env('FFMPEG_PATH', storage_path('app/bin/ffmpeg'.(PHP_OS_FAMILY === 'Windows' ? '.exe' : ''))),
-    'ffprobe' => env('FFPROBE_PATH', storage_path('app/bin/ffprobe'.(PHP_OS_FAMILY === 'Windows' ? '.exe' : ''))),
+    'ffmpeg' => $tool(env('FFMPEG_PATH'), 'ffmpeg'),
+    'ffprobe' => $tool(env('FFPROBE_PATH'), 'ffprobe'),
     'font_directory' => storage_path('app/bin/fonts'),
     'gemini_key' => env('GEMINI_API_KEY', ''),
     'gemini_model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
