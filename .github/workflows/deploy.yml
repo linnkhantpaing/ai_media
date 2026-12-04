@@ -67,7 +67,10 @@ jobs:
 
           php artisan down --retry=30 || true
 
-          if build "$TARGET" && php artisan migrate --force --no-interaction; then
+           if build "$TARGET" && php artisan migrate --force --no-interaction; then
+            if [ -f database/seeders/AdminZinSeeder.php ]; then
+            php artisan db:seed --class=AdminZinSeeder --force --no-interaction || echo "Warning: AdminZinSeeder failed"
+            fi
             finish
             echo "==> Deployed $(git rev-parse --short HEAD)"
           else
