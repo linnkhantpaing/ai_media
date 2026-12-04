@@ -5,6 +5,7 @@ namespace App\Services\Media;
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
@@ -255,6 +256,7 @@ class MediaBackground
                 usleep(200000);
             }
             if (! $process->isSuccessful()) {
+                Log::warning('Background separation failed', ['exit' => $process->getExitCode(), 'error' => mb_substr($process->getErrorOutput(), -3000)]);
                 throw new MediaFailure('background_unavailable');
             }
         } catch (ProcessTimedOutException) {

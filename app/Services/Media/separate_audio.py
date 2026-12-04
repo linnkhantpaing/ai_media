@@ -9,6 +9,7 @@ from pathlib import Path
 
 from audio_separator.separator import Separator
 import audio_separator.separator.architectures.mdx_separator as mdx
+import numpy
 import soundfile as sf
 
 MODEL = "UVR-MDX-NET-Inst_HQ_3.onnx"
@@ -60,6 +61,11 @@ def process_items(items, model_dir, completed=0.0, total=None):
             start = round(item.get("trim_start", 0) * sample_rate)
             count = round(item["duration"] * sample_rate)
             selected = audio[start:start + count]
+            # Decoders drop a few milliseconds of encoder delay at the end of some sources (e.g. 33 ms
+            # of AAC priming); fill that short tail with silence instead of failing the whole video.
+            missing = count - len(selected)
+            if 0 < missing <= round(0.5 * sample_rate) and selected.shape[1] == 2:
+                selected = numpy.concatenate([selected, numpy.zeros((missing, 2), dtype=selected.dtype)])
             if len(selected) != count or selected.shape[1] != 2:
                 raise RuntimeError("Instrumental checkpoint duration is invalid")
             sf.write(str(partial), selected, sample_rate, subtype="PCM_16")
