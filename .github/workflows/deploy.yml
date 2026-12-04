@@ -42,7 +42,7 @@ jobs:
           echo "==> Deploying $TARGET (currently $PREVIOUS)"
           git fetch --prune origin
 
-          echo "==> Backing up the database"
+          echo "==> Backing up the database (keeping the last 3)"
           mkdir -p "$BACKUP_DIR"
           DB_DATABASE="$(grep -E '^DB_DATABASE=' .env | cut -d= -f2- | tr -d '"')"
           DB_USERNAME="$(grep -E '^DB_USERNAME=' .env | cut -d= -f2- | tr -d '"')"
@@ -51,13 +51,16 @@ jobs:
             | gzip > "$BACKUP_DIR/ai_media-$(date +%Y%m%d-%H%M%S)-${PREVIOUS:0:7}.sql.gz"
           ls -1t "$BACKUP_DIR"/ai_media-*.sql.gz | tail -n +4 | xargs -r rm --
 
+          # Code + composer + npm ci + npm run build
           build() {
             git reset --hard "$1" &&
             composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction &&
             npm ci --ignore-scripts &&
-            npm run build
+            npm run build &&
+            php artisan optimize:clear --no-interaction
           }
 
+          # config:cache (+ routes/views/events), restart PHP and all workers, site back online
           finish() {
             php artisan optimize --no-interaction
             sudo systemctl reload php8.5-fpm || true
@@ -67,9 +70,10 @@ jobs:
 
           php artisan down --retry=30 || true
 
-           if build "$TARGET" && php artisan migrate --force --no-interaction; then
+          if build "$TARGET" && php artisan migrate --force --no-interaction; then
             if [ -f database/seeders/AdminZinSeeder.php ]; then
-            php artisan db:seed --class=AdminZinSeeder --force --no-interaction || echo "Warning: AdminZinSeeder failed"
+              echo "==> Seeding AdminZinSeeder"
+              php artisan db:seed --class=AdminZinSeeder --force --no-interaction || echo "Warning: AdminZinSeeder failed"
             fi
             finish
             echo "==> Deployed $(git rev-parse --short HEAD)"
