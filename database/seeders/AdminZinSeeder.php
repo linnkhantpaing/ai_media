@@ -23,7 +23,7 @@ class AdminZinSeeder extends Seeder
 
     public function run(): void
     {
-        if (! $this->command || ! $this->command->getOutput()->isInteractive()) {
+        if (! $this->command) {
             throw new RuntimeException('Run this seeder in a terminal so the password can be typed in.');
         }
         $existing = User::where('email', self::EMAIL)->first();
