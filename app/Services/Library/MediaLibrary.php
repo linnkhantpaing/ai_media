@@ -31,7 +31,7 @@ class MediaLibrary
     public function plan(User $user): array
     {
         $ledger = app(UsageLedger::class);
-        if (StudioTesting::enabled()) {
+        if (StudioTesting::for($user)) {
             return ['active' => true, 'testing' => true, 'workflows' => array_fill_keys(self::WORKFLOWS, ['access' => 'included', 'max' => null, 'available' => null])];
         }
         $assignment = $user->currentPackageAssignment;
@@ -203,7 +203,7 @@ class MediaLibrary
         }
         // Library videos arrive through the link import, so the plan must include YouTube Import (as in Studio).
         $assignment = $user->currentPackageAssignment;
-        if (! StudioTesting::enabled() && $assignment && ! PackageCatalog::features($assignment->effectiveSnapshot()['definition'] ?? [])['youtube']) {
+        if (! StudioTesting::for($user) && $assignment && ! PackageCatalog::features($assignment->effectiveSnapshot()['definition'] ?? [])['youtube']) {
             throw ValidationException::withMessages(['workflow' => 'YouTube Import is not included in your plan. Upgrade to send library videos to Studio.']);
         }
         try {

@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Storage;
 
 class MediaVoices
 {
+    /** A planned recap scene may run at most this much longer than its voice (a short natural pause). */
+    public const MIN_FILL = 0.92;
+
     private ?bool $rubberband = null;
 
     private ?bool $deesser = null;
@@ -107,13 +110,21 @@ class MediaVoices
         return round(max(-15.0, min(20.0, VoiceDirection::TARGET_LUFS - $loudness)), 2);
     }
 
-    /** Pitch-preserving speech fitting fills the scene rather than padding a short voice with silence. */
+    /**
+     * Plays a voice at the chosen speaking speed with pitch-preserving tempo. A voice shorter than its
+     * scene is never stretched to fill it (a drawn-out sentence sounds unnatural); the rest of the scene
+     * stays quiet. Fit-to-target recaps keep their exact planned timing.
+     */
     public function sceneFilter(float $voiceDuration, float $sceneDuration, array $settings): string
     {
         $this->rubberband ??= str_contains($this->runtime->execute('ffmpeg', ['-hide_banner', '-filters']), 'rubberband');
         $rate = $voiceDuration / $sceneDuration;
-        if (MediaNarrationFit::enabled($settings) && abs($rate / $settings['speech_rate'] - 1) > MediaNarrationFit::TOLERANCE + 0.001) {
-            throw new MediaFailure('narration_timing_mismatch');
+        if (MediaNarrationFit::enabled($settings)) {
+            if (abs($rate / $settings['speech_rate'] - 1) > MediaNarrationFit::TOLERANCE + 0.001) {
+                throw new MediaFailure('narration_timing_mismatch');
+            }
+        } else {
+            $rate = max($rate, (float) $settings['speech_rate']);
         }
         if ($this->rubberband && $rate >= 0.01 && $rate <= 100) {
             $pitch = pow(2, (float) ($settings['voice_pitch'] ?? 0) / 12);

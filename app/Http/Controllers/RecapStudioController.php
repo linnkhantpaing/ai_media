@@ -73,7 +73,7 @@ class RecapStudioController extends Controller
             }
             $lines = array_values($request->validated('lines'));
             $assignment = $project->user->currentPackageAssignment;
-            if (! StudioTesting::enabled() && $assignment && ! ($assignment->effectiveSnapshot()['definition']['features']['script_edit'] ?? false)) {
+            if (! StudioTesting::for($project->user) && $assignment && ! ($assignment->effectiveSnapshot()['definition']['features']['script_edit'] ?? false)) {
                 $canonical = fn (array $items): array => array_map(fn (array $line): array => [
                     'start' => (float) $line['start'], 'end' => (float) $line['end'], 'text' => $line['text'],
                     'subtitle_text' => $line['subtitle_text'] ?? $line['text'], 'source_text' => $line['source_text'],

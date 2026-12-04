@@ -422,11 +422,11 @@ class MediaProjectController extends Controller
     private function common(?MediaPreset $preset = null): array
     {
         $assignment = request()->user()?->currentPackageAssignment;
-        $definition = StudioTesting::enabled() ? [] : ($assignment?->effectiveSnapshot()['definition'] ?? []);
+        $definition = StudioTesting::for(request()->user()) ? [] : ($assignment?->effectiveSnapshot()['definition'] ?? []);
         $limits = app(StorageSettings::class)->limits();
 
         return [
-            'testingMode' => StudioTesting::enabled(),
+            'testingMode' => StudioTesting::for(request()->user()),
             'features' => $definition === [] ? null : PackageCatalog::features($definition),
             // Per-workflow access (included / locked / hidden), limits and remaining minutes from the Admin plan.
             'workflows' => $definition === [] ? null : app(UsageLedger::class)->workflowBalances((int) request()->user()->id, $assignment),
@@ -487,7 +487,7 @@ class MediaProjectController extends Controller
     /** Reject starting a source type the customer's current package does not include. */
     private function requireFeature(string $feature): void
     {
-        if (StudioTesting::enabled()) {
+        if (StudioTesting::for(request()->user())) {
             return;
         }
         $assignment = request()->user()->currentPackageAssignment;
