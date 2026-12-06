@@ -81,4 +81,23 @@ class TextModelFallbackTest extends TestCase
         }
         Http::assertNothingSent();
     }
+
+    public function test_built_in_fallbacks_are_used_without_the_admin_adding_them_and_a_retired_model_is_skipped(): void
+    {
+        config(['media.auto_text_fallbacks' => ['gemini-backup-flash', 'gemini-auto-flash']]);
+        $settings = app(ProviderSettings::class);
+        $settings->save([...$settings->current(), 'text_models' => ['gemini-main-flash']], $settings->revision(), User::factory()->create(['is_admin' => true])->id);
+        $this->assertSame(['gemini-main-flash', 'gemini-backup-flash', 'gemini-auto-flash'], $settings->textModels());
+        $this->assertSame(['gemini-backup-flash', 'gemini-auto-flash'], $settings->present()['auto_text_fallbacks']);
+
+        // The main model is at its limit and Google no longer offers the first fallback.
+        Http::fake(fn ($request) => match ($request['model']) {
+            'gemini-main-flash' => Http::response($this->daily(), 429),
+            'gemini-backup-flash' => Http::response(['error' => ['code' => 404]], 404),
+            default => Http::response($this->answer('from '.$request['model'])),
+        });
+        $this->assertSame('from gemini-auto-flash', app(GeminiClient::class)->shorten('line', 2));
+        $this->assertSame('from gemini-auto-flash', app(GeminiClient::class)->shorten('line', 2));
+        Http::assertSentCount(4);
+    }
 }

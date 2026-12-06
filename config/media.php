@@ -39,6 +39,10 @@ return [
     'legacy_voices' => ['Kore' => 'Sulafat', 'Charon' => 'Orus', 'Fenrir' => 'Orus', 'Aoede' => 'Sulafat', 'Leda' => 'Sulafat'],
     // Burmese narration pace every scene is locked to (syllables per second, measured on both voices).
     'narration_pace' => 5.1,
+    // Fallback models used automatically after the admin's own list, so a model at Google's limit
+    // never stops work. Gemini 4 models are not used. Speech order: closest voice first.
+    'auto_text_fallbacks' => ['gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite'],
+    'auto_speech_fallbacks' => ['gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'],
     // Measured pace of other speech models (syllables per second), used when a video falls back to them.
     'narration_pace_models' => [],
     'separation_command' => env('MEDIA_SEPARATION_COMMAND'),

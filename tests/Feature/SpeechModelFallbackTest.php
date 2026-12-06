@@ -139,4 +139,41 @@ class SpeechModelFallbackTest extends TestCase
         $this->assertSame('gemini-backup-tts', $run->artifacts['speech_model']);
         $this->assertSame(1, $run->artifacts['speech_model_switches']);
     }
+
+    public function test_built_in_speech_fallbacks_follow_the_admin_list_and_a_retired_model_moves_the_video_on(): void
+    {
+        config(['media.auto_speech_fallbacks' => ['gemini-backup-tts', 'gemini-auto-tts']]);
+        $this->useFallbacks(['gemini-backup-tts']);
+        $settings = app(ProviderSettings::class);
+        $this->assertSame(['gemini-main-tts', 'gemini-backup-tts', 'gemini-auto-tts'], $settings->speechModels());
+        $this->assertSame(['gemini-auto-tts'], $settings->present()['auto_speech_fallbacks']);
+
+        $project = MediaProject::factory()->create(['metadata' => ['duration' => 60, 'audio' => true], 'settings' => MediaSettings::normalize(['workflow' => 'translate', 'mode' => 'dub'])]);
+        $run = MediaRun::factory()->create(['media_project_id' => $project->id, 'settings' => $project->settings, 'phase' => 'generate']);
+        $project->update(['active_run_id' => $run->id]);
+        app(UsageLedger::class)->reserve($run);
+        $this->limit('gemini-backup-tts', 19 * 3600);
+
+        // Google answers 404 for the main speech model: it is skipped and the video moves on at once.
+        Http::fake(['*interactions' => Http::response(['error' => ['code' => 404]], 404)]);
+        $models = [];
+        $pipeline = Mockery::mock(MediaPipeline::class);
+        $pipeline->shouldReceive('check');
+        $pipeline->shouldReceive('generate')->twice()->andReturnUsing(function () use (&$models): void {
+            $models[] = app(ProviderSettings::class)->resolved()['speech_model'];
+            if (count($models) === 1) {
+                app(GeminiClient::class)->speech('line', 'Orus', '', sys_get_temp_dir().'/unused.wav');
+            }
+        });
+        $queue = Mockery::mock(Job::class);
+        $queue->shouldReceive('release')->once()->with(1);
+        foreach (range(1, 2) as $attempt) {
+            $job = new ProcessMediaRun($run->id);
+            $job->setJob($queue);
+            $job->handle($pipeline);
+        }
+        $this->assertSame(['gemini-main-tts', 'gemini-auto-tts'], $models);
+        $this->assertNotSame('failed', $run->fresh()->status);
+        $this->assertSame('gemini-auto-tts', $run->fresh()->artifacts['speech_model']);
+    }
 }

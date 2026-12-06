@@ -159,7 +159,7 @@ class GeminiClient
             // Models are tried in the admin's order. A model at Google's limit (per minute or per day)
             // hands the request to the next one at once; it is used again as soon as its limit resets.
             // Only when every model is limited does the job wait, for the one that frees up first.
-            foreach ($this->settings->resolved()['text_models'] as $model) {
+            foreach ($this->settings->textModels() as $model) {
                 try {
                     $response = yield $this->requestAsync([
                         'model' => $model, 'input' => $input,
@@ -300,6 +300,9 @@ class GeminiClient
                     continue;
                 }
                 if ($response->status() === 404) {
+                    // A model Google no longer offers is skipped for six hours; the next model is used.
+                    Cache::put($quotaKey, now()->timestamp + 21600, 21600);
+
                     throw new MediaFailure('provider_model_unavailable');
                 }
                 if (! $response->successful()) {

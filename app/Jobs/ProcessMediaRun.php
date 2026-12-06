@@ -109,6 +109,16 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                 $this->release(1);
             } catch (MediaFailure $failure) {
                 $run->refresh();
+                if ($failure->reason === 'provider_model_unavailable' && ! $run->cancel_requested
+                    && app(ProviderSettings::class)->pickSpeechModel($run->artifacts['speech_model'] ?? null) !== ($run->artifacts['speech_model'] ?? null)) {
+                    // The speech model is no longer offered by Google: the video moves to the next one.
+                    $artifacts = $run->artifacts ?? [];
+                    $artifacts['processing_attempts_'.$run->phase] = max(0, $attempt - 1);
+                    $run->forceFill(['status' => 'queued', 'artifacts' => $artifacts])->save();
+                    $this->release(1);
+
+                    return;
+                }
                 if (self::providerLimit($failure) && ! $run->cancel_requested) {
                     // Google's per-minute or per-day limit is a wait, not a failure: saved work (scenes,
                     // voices, catalog) is kept and the run continues when the limit resets.

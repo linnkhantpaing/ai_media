@@ -115,12 +115,20 @@ class ProviderSettings
         }
     }
 
-    /** The speech models in the order they are tried: the main one, then the fallbacks. */
+    /** The speech models in the order they are tried: the main one, the admin's fallbacks, then the automatic ones. */
     public function speechModels(?array $configuration = null): array
     {
         $configuration ??= $this->resolved();
 
-        return array_values(array_unique(array_filter([(string) $configuration['speech_model'], ...($configuration['speech_fallbacks'] ?? [])])));
+        return array_values(array_unique(array_filter([(string) $configuration['speech_model'], ...($configuration['speech_fallbacks'] ?? []), ...(array) config('media.auto_speech_fallbacks', [])])));
+    }
+
+    /** The text models in the order they are tried: the admin's list, then the automatic fallbacks. */
+    public function textModels(?array $configuration = null): array
+    {
+        $configuration ??= $this->resolved();
+
+        return array_values(array_unique(array_filter([...$configuration['text_models'], ...(array) config('media.auto_text_fallbacks', [])])));
     }
 
     /**
@@ -337,6 +345,8 @@ class ProviderSettings
             'enabled' => $configuration['enabled'], 'ready' => $this->ready($configuration),
             'credentials' => array_map(fn (array $key): array => ['id' => $key['id'], 'label' => $key['label'], 'enabled' => $key['enabled'], 'masked' => '••••••••'.substr($key['secret'], -4)], $configuration['credentials']),
             'text_models' => $configuration['text_models'], 'speech_model' => $configuration['speech_model'], 'speech_fallbacks' => $configuration['speech_fallbacks'] ?? [],
+            'auto_text_fallbacks' => array_values(array_diff($this->textModels($configuration), $configuration['text_models'])),
+            'auto_speech_fallbacks' => array_values(array_diff($this->speechModels($configuration), [$configuration['speech_model'], ...($configuration['speech_fallbacks'] ?? [])])),
             'voice' => MediaSettings::zatlanVoice((string) $configuration['voice']), 'speech_rate' => $configuration['speech_rate'], 'voice_volume' => $configuration['voice_volume'],
             'timeout' => $configuration['timeout'], 'apiRevision' => $configuration['api_revision'],
             'auto_processing' => $configuration['auto_processing'], 'worker_idle_seconds' => $configuration['worker_idle_seconds'],

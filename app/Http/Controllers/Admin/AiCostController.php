@@ -54,7 +54,7 @@ class AiCostController extends Controller
     {
         $current = $prices->current();
         $configured = app(ProviderSettings::class)->resolved();
-        $models = collect([...($configured['text_models'] ?? []), $configured['speech_model'] ?? null, ...($configured['speech_fallbacks'] ?? []), ...array_keys($current['models'])])
+        $models = collect([...app(ProviderSettings::class)->textModels($configured), ...app(ProviderSettings::class)->speechModels($configured), ...array_keys($current['models'])])
             ->merge(DB::table('ai_usage_events')->distinct()->pluck('model'))->merge(DB::table('ai_usage_daily')->distinct()->pluck('model'))
             ->filter(fn ($model) => is_string($model) && $model !== '')->unique()->values();
 
