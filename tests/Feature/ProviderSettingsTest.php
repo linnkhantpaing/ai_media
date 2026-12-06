@@ -268,6 +268,21 @@ class ProviderSettingsTest extends TestCase
         }
     }
 
+    public function test_a_retry_after_of_hours_without_a_quota_name_is_the_daily_limit(): void
+    {
+        $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/providers', $this->draft())->assertOk();
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-01 20:00:00', 'America/Los_Angeles'));
+        // What Google sent for the speech model: no quota name, only Retry-After of ~19 hours.
+        Http::fake(['*interactions' => Http::response(['error' => ['code' => 429]], 429, ['Retry-After' => '68665'])]);
+        try {
+            app(GeminiClient::class)->shorten('line', 2);
+            $this->fail('Daily limit was ignored.');
+        } catch (MediaFailure $failure) {
+            $this->assertSame('provider_daily_limit', $failure->reason, 'Not retried every 15 minutes.');
+            $this->assertEqualsWithDelta(4 * 3600 + 60, $failure->retryAfter, 5, 'Waits for the Pacific midnight reset.');
+        }
+    }
+
     public function test_draft_connection_tests_are_revision_specific_and_do_not_save_failed_keys(): void
     {
         $draft = $this->draft();

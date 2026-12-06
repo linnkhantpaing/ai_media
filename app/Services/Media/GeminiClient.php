@@ -328,6 +328,9 @@ class GeminiClient
                 $daily = $daily || str_contains($name, 'perday') || str_contains($name, 'per_day');
             }
         }
+        // Google does not always name the quota; a wait longer than an hour is the daily limit
+        // (it resets at midnight Pacific time), so the run waits for it instead of retrying every 15 min.
+        $daily = $daily || $seconds > 3600;
         if ($daily) {
             $seconds = (int) now('America/Los_Angeles')->addDay()->startOfDay()->diffInSeconds(now('America/Los_Angeles'), true) + 60;
             Cache::put($quotaKey.':daily', true, $seconds);
