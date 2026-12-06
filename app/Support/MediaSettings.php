@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\User;
 use App\Services\Brand\BrandKits;
 use App\Services\Brand\OutroCard;
+use App\Services\Media\MediaBackground;
 use App\Services\Media\ProjectDefaults;
 use App\Services\Media\VoiceDirection;
 use App\Services\StudioPreferences;
@@ -71,6 +72,13 @@ final class MediaSettings
         $settings['voice'] = self::zatlanVoice((string) ($settings['voice'] ?? ''));
         $settings['speech_rate'] = 1.0;
         $settings['voice_pitch'] = 0.0;
+        // Narration + the original background music is the default whenever the customer's plan
+        // includes it and the separation engine is ready; otherwise narration only.
+        if ($userId !== null) {
+            $features = app(StudioPreferences::class)->features(User::findOrFail($userId));
+            $settings['keep_background'] = ($features === null || ($features['keep_background'] ?? false)) && app(MediaBackground::class)->available();
+            $settings['audio_track'] = 'mix';
+        }
 
         return $settings;
     }

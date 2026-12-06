@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 
 class MediaRenderer
 {
-    public const AUDIO_REVISION = 'continuous-scene-audio-v2';
+    public const AUDIO_REVISION = 'continuous-scene-audio-v3';
 
     public function __construct(private MediaRuntime $runtime, private GeminiClient $gemini, private MediaStorage $storage) {}
 
@@ -39,7 +39,8 @@ class MediaRenderer
         }
         if ($settings['mode'] === 'dub' && $settings['output'] !== 'srt') {
             $stage('voice');
-            [$source, $lines] = $this->dub($run, $source, $directory, $cancelled, fn (int $percent) => $stage('voice', false, $percent), $background, $backgroundRanges);
+            [$source, $lines] = $this->dub($run, $source, $directory, $cancelled, fn (int $percent) => $stage('voice', false, $percent), $background, $backgroundRanges,
+                $background ? app(MediaBackground::class)->gain($background, (float) $settings['background_volume']) : 0.0);
             $stage('voice', true);
         }
         $stage('subtitles');
@@ -114,7 +115,7 @@ class MediaRenderer
         return ['video' => $video, 'audio' => $audioOutput, 'subtitles' => $base.'recap.srt', 'metadata' => $metadata];
     }
 
-    private function dub(MediaRun $run, string $source, string $directory, callable $cancelled, callable $progress, ?string $background, array $backgroundRanges): array
+    private function dub(MediaRun $run, string $source, string $directory, callable $cancelled, callable $progress, ?string $background, array $backgroundRanges, float $backgroundGain = 0.0): array
     {
         $settings = MediaSettings::normalize($run->settings);
         $pieces = [];
@@ -205,7 +206,7 @@ class MediaRenderer
                 ? '[0:v]setpts=PTS-STARTPTS,fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,tpad=stop_mode=clone:stop_duration='.($piece['duration'] + 0.1).'[v];'
                 : '[0:v]setpts=(PTS-STARTPTS)*'.($piece['duration'] / $piece['length']).',fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,tpad=stop_mode=clone:stop_duration=0.1[v];')).'[1:a]'.($piece['voice'] ? app(MediaVoices::class)->sceneFilter($piece['voice_duration'], $piece['duration'], $settings) : $this->tempo(1)).',volume='.($piece['voice'] && ! ($piece['muted'] ?? false) ? $settings['voice_volume'] : 0).',aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration='.$piece['duration'].'[a1]';
             if ($background) {
-                $filter .= ';[2:a]'.$this->tempo($piece['length'] / $piece['duration']).',volume='.(($piece['muted'] ?? false) ? 0 : $settings['background_volume']).',aresample=48000,aformat=channel_layouts=stereo,apad[bg]';
+                $filter .= ';[2:a]'.$this->tempo($piece['length'] / $piece['duration']).',volume='.(($piece['muted'] ?? false) ? 0 : $backgroundGain).',aresample=48000,aformat=channel_layouts=stereo,apad[bg]';
                 if ($settings['duck_background'] && $piece['voice']) {
                     $filter .= ';[a1]asplit=2[voice][side];[bg][side]sidechaincompress=threshold=0.03:ratio=4:attack=20:release=250[ducked];[voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.95:level=false[a]';
                 } else {
