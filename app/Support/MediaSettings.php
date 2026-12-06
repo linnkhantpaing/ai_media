@@ -17,7 +17,7 @@ final class MediaSettings
         'mode' => 'subs', 'source_lang' => 'auto', 'output' => 'burn',
         'burn_subtitles' => true, 'audio_track' => 'mix', 'duck_background' => true,
         'review_before_render' => true, 'aspect' => 'original', 'fill' => 'auto',
-        'voice' => 'Kore', 'voice_style' => '', 'speech_rate' => 1.0,
+        'voice' => 'Sulafat', 'voice_style' => '', 'speech_rate' => 1.0,
         'voice_volume' => 1.0, 'keep_background' => false, 'background_volume' => 0.35,
         'cover_mode' => 'off', 'cover_style' => 'smart_blur',
         'cover_top' => 0.78, 'cover_height' => 0.16,
@@ -66,11 +66,11 @@ final class MediaSettings
             // New projects start with the customer's Brand Kit choices.
             $settings = [...$settings, ...app(BrandKits::class)->projectDefaults($user)];
         }
-        // New projects use Voice Lock and the Recap Classic style; saved projects keep what they had.
+        // New projects use ZATLAN Voice; saved projects keep the engine and voice they were made with.
         $settings['voice_engine'] = VoiceDirection::ENGINE;
-        if (($settings['voice_delivery'] ?? 'natural') === 'natural') {
-            $settings['voice_delivery'] = 'recap';
-        }
+        $settings['voice'] = self::zatlanVoice((string) ($settings['voice'] ?? ''));
+        $settings['speech_rate'] = 1.0;
+        $settings['voice_pitch'] = 0.0;
 
         return $settings;
     }
@@ -89,6 +89,12 @@ final class MediaSettings
         }
         $result['target_seconds'] = (int) $result['target_seconds'];
         $result['voice_engine'] = (int) $result['voice_engine'];
+        if ($result['voice_engine'] >= VoiceDirection::ENGINE) {
+            // ZATLAN Voice: one male and one female narrator at a locked pace, no pitch shift.
+            $result['voice'] = self::zatlanVoice((string) $result['voice']);
+            $result['speech_rate'] = 1.0;
+            $result['voice_pitch'] = 0.0;
+        }
         $result['shorts_count'] = max(1, min(5, (int) $result['shorts_count']));
         $result['caption_color'] = strtoupper((string) $result['caption_color']);
         foreach (['custom_style', 'character_focus', 'instructions'] as $key) {
@@ -105,5 +111,16 @@ final class MediaSettings
         $result['subtitle_color'] = strtoupper($result['subtitle_color']);
 
         return $result;
+    }
+
+    /** Maps an older narrator to the ZATLAN Voice of the same gender. */
+    public static function zatlanVoice(string $voice): string
+    {
+        $voices = config('media.voices');
+        if (in_array($voice, $voices, true)) {
+            return $voice;
+        }
+
+        return config('media.legacy_voices')[$voice] ?? $voices[1] ?? $voices[0];
     }
 }

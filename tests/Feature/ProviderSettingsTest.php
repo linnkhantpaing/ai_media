@@ -131,7 +131,7 @@ class ProviderSettingsTest extends TestCase
     {
         $draft = $this->draft();
         $draft['credentials'][0]['secret'] = 'replacement-private-secret-9999';
-        $draft['voice'] = 'Charon';
+        $draft['voice'] = 'Orus';
         $draft['speech_rate'] = 1.15;
         $draft['timeout'] = 90;
         $response = $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/providers', $draft)->assertOk();
@@ -140,8 +140,8 @@ class ProviderSettingsTest extends TestCase
         $raw = DB::table('media_provider_revisions')->where('id', $id)->value('configuration');
         $this->assertStringNotContainsString('replacement-private-secret', $raw);
         $this->assertSame('replacement-private-secret-9999', json_decode(Crypt::decryptString($raw), true)['credentials'][0]['secret']);
-        $this->assertSame('Charon', MediaSettings::defaults()['voice']);
-        $this->assertSame(1.15, MediaSettings::defaults()['speech_rate']);
+        $this->assertSame('Orus', MediaSettings::defaults()['voice']);
+        $this->assertSame(1.0, MediaSettings::defaults()['speech_rate'], 'ZATLAN Voice locks the pace; a speed default no longer applies.');
         $this->assertSame('Kore', MediaSettings::normalize(['voice' => 'Kore'])['voice']);
         config(['media.gemini_key' => '', 'media.gemini_model' => 'disabled-env-model', 'media.gemini_tts_model' => 'disabled-env-tts']);
         Http::fake(['*interactions' => Http::response($this->providerOutput(['text' => 'short']))]);

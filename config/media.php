@@ -33,7 +33,12 @@ return [
     'analysis_request_timeout' => 180,
     'analysis_slice_seconds' => 600,
     'provider_timeout' => (int) env('MEDIA_PROVIDER_TIMEOUT', 240),
-    'voices' => ['Kore', 'Charon', 'Fenrir', 'Aoede', 'Orus', 'Leda'],
+    // ZATLAN Voice: one male and one female narrator, chosen by listening tests (2026-12-06).
+    'voices' => ['Orus', 'Sulafat'],
+    // Older narrators: saved projects that use them keep working, but they are no longer offered.
+    'legacy_voices' => ['Kore' => 'Sulafat', 'Charon' => 'Orus', 'Fenrir' => 'Orus', 'Aoede' => 'Sulafat', 'Leda' => 'Sulafat'],
+    // Burmese narration pace every scene is locked to (syllables per second, measured on both voices).
+    'narration_pace' => 5.1,
     'separation_command' => env('MEDIA_SEPARATION_COMMAND'),
     'separation_python' => env('MEDIA_SEPARATION_PYTHON', storage_path('app/bin/separator/.venv/Scripts/python.exe')),
     'separation_models' => env('MEDIA_SEPARATION_MODELS', storage_path('app/bin/separator/models')),

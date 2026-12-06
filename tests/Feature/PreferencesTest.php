@@ -182,18 +182,18 @@ class PreferencesTest extends TestCase
             file_put_contents($file, 'RIFF-sample');
         });
         $this->actingAs($this->customer);
-        $this->get('/settings/preferences/voice-sample?voice=Kore&lang=my')->assertOk()->assertHeader('Content-Type', 'audio/wav');
-        $this->get('/settings/preferences/voice-sample?voice=Kore&lang=my')->assertOk();
+        $this->get('/settings/preferences/voice-sample?voice=Sulafat&lang=my')->assertOk()->assertHeader('Content-Type', 'audio/wav');
+        $this->get('/settings/preferences/voice-sample?voice=Sulafat&lang=my')->assertOk();
         $this->getJson('/settings/preferences/voice-sample?voice=Nobody&lang=my')->assertUnprocessable();
         $this->package(['voice_preview' => false]);
         $this->customer->unsetRelation('currentPackageAssignment');
-        $this->getJson('/settings/preferences/voice-sample?voice=Kore&lang=my')->assertForbidden()->assertJsonPath('code', 'feature_unavailable');
+        $this->getJson('/settings/preferences/voice-sample?voice=Sulafat&lang=my')->assertForbidden()->assertJsonPath('code', 'feature_unavailable');
     }
 
     public function test_voice_sample_reports_a_missing_provider(): void
     {
         $this->mock(ProviderSettings::class)->shouldReceive('ready')->andReturn(false);
-        $this->actingAs($this->customer)->getJson('/settings/preferences/voice-sample?voice=Kore&lang=en')->assertStatus(503)->assertJsonPath('code', 'ai_key_missing');
+        $this->actingAs($this->customer)->getJson('/settings/preferences/voice-sample?voice=Sulafat&lang=en')->assertStatus(503)->assertJsonPath('code', 'ai_key_missing');
     }
 
     public function test_studio_dictionary_endpoint_keeps_the_new_entry_details(): void

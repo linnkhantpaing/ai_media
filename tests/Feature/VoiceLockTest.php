@@ -18,17 +18,29 @@ class VoiceLockTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_new_projects_use_voice_lock_and_saved_projects_keep_the_classic_prompt(): void
+    public function test_new_projects_use_zatlan_voice_and_saved_projects_keep_their_prompt(): void
     {
         $user = User::factory()->create();
         $settings = MediaSettings::defaults($user->id);
-        $this->assertSame([VoiceDirection::ENGINE, 'recap', 'broadcast'], [$settings['voice_engine'], $settings['voice_delivery'], $settings['voice_polish']]);
+        $this->assertSame(VoiceDirection::ENGINE, $settings['voice_engine']);
+        $this->assertContains($settings['voice'], ['Orus', 'Sulafat']);
+        $this->assertSame([1.0, 0.0], [$settings['speech_rate'], $settings['voice_pitch']]);
 
-        // One direction for every scene: the same text whatever scene it is sent with.
+        // One short direction for every scene: the same text whatever scene it is sent with.
         $style = VoiceDirection::style($settings);
-        $this->assertStringContainsString('Voice lock', $style);
-        $this->assertStringContainsString('do not read it like an introduction', $style);
-        $this->assertStringContainsString('Recap Classic', $style);
+        $this->assertStringContainsString('one narrator of a whole video', $style);
+        $this->assertStringContainsString('do not read it like an opening or an ending', $style);
+        $this->assertStringNotContainsString('Recap Classic', $style);
+
+        // ZATLAN Voice ignores pitch and speed changes and maps older narrators to the same gender.
+        $zatlan = MediaSettings::normalize(['voice_engine' => 3, 'voice' => 'Charon', 'speech_rate' => 1.6, 'voice_pitch' => 3]);
+        $this->assertSame(['Orus', 1.0, 0.0], [$zatlan['voice'], $zatlan['speech_rate'], $zatlan['voice_pitch']]);
+        $this->assertSame('Sulafat', MediaSettings::normalize(['voice_engine' => 3, 'voice' => 'Kore'])['voice']);
+
+        // Voice Lock projects keep their style prompt and named voice.
+        $lock = MediaSettings::normalize(['voice_engine' => 2, 'voice' => 'Kore', 'voice_delivery' => 'recap']);
+        $this->assertSame('Kore', $lock['voice']);
+        $this->assertStringContainsString('Recap Classic', VoiceDirection::style($lock));
 
         // A project saved before Voice Lock (no engine stored) keeps its original prompt and cache.
         $old = MediaSettings::normalize(['voice_delivery' => 'calm', 'voice_style' => 'Slow']);

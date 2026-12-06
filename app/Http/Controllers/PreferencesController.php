@@ -127,7 +127,7 @@ class PreferencesController extends Controller
         if (! $providers->ready()) {
             return response()->json(['code' => 'ai_key_missing'], 503);
         }
-        $path = 'voice-samples/'.hash('sha256', implode('|', [$data['voice'], $data['lang'], $providers->resolved()['speech_model'] ?? '', self::SAMPLES[$data['lang']]])).'.wav';
+        $path = 'voice-samples/'.hash('sha256', implode('|', ['zatlan-voice-v3', $data['voice'], $data['lang'], $providers->resolved()['speech_model'] ?? '', self::SAMPLES[$data['lang']]])).'.wav';
         $disk = Storage::disk('local');
         if (! $disk->exists($path)) {
             try {
@@ -138,7 +138,7 @@ class PreferencesController extends Controller
                     $disk->makeDirectory('voice-samples');
                     $temporary = $path.'.part';
                     app(AiUsage::class)->begin(null, null, 'voice_sample', $request->user()->id);
-                    $gemini->speech(self::SAMPLES[$data['lang']], $data['voice'], 'Warm, clear narration for a short sample.', $disk->path($temporary), $data['lang']);
+                    $gemini->speech(self::SAMPLES[$data['lang']], $data['voice'], \App\Services\Media\VoiceDirection::style(['voice_engine' => \App\Services\Media\VoiceDirection::ENGINE]), $disk->path($temporary), $data['lang']);
                     $disk->move($temporary, $path);
                 });
             } catch (MediaFailure $failure) {

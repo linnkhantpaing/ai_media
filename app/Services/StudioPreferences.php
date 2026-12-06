@@ -75,6 +75,9 @@ class StudioPreferences
     {
         $picked = array_intersect_key(MediaSettings::normalize($settings), array_flip(self::KEYS));
         $picked = array_intersect_key($picked, $settings + (isset($settings['workflow']) ? ['mode' => true] : []));
+        if (isset($picked['voice'])) {
+            $picked['voice'] = MediaSettings::zatlanVoice((string) $picked['voice']);
+        }
         if (isset($picked['workflow'])) {
             $picked['mode'] = in_array($picked['workflow'], ['subtitles', 'shorts'], true) ? 'subs' : 'dub';
         }
@@ -91,6 +94,7 @@ class StudioPreferences
     {
         $system = array_intersect_key(app(ProjectDefaults::class)->resolved(), array_flip(self::KEYS));
         $baseline = array_replace($system, self::STARTING);
+        $baseline['voice'] = MediaSettings::zatlanVoice((string) ($baseline['voice'] ?? ''));
         if (($baseline['mode'] ?? 'dub') === 'subs' && in_array($baseline['output'], ['mp3', 'wav'], true)) {
             $baseline['output'] = 'burn';
         }
