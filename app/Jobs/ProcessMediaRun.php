@@ -104,6 +104,7 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                     $artifacts = $run->artifacts ?? [];
                     $artifacts['processing_attempts_'.$run->phase] = max(0, $attempt - 1);
                     $artifacts['provider_waits'] = (int) ($artifacts['provider_waits'] ?? 0) + 1;
+                    $artifacts['timing']['waits']['provider_limit'] = round((float) ($artifacts['timing']['waits']['provider_limit'] ?? 0) + $delay, 1);
                     $artifacts['retry_at'] = now()->addSeconds($delay)->toIso8601String();
                     $run->forceFill(['status' => 'retry_waiting', 'error_code' => $failure->reason, 'artifacts' => $artifacts])->save();
                     MediaProject::whereKey($run->media_project_id)->where('active_run_id', $run->id)
@@ -125,10 +126,12 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                 if ($failure->reason === 'cancelled' || $run->cancel_requested) {
                     $this->finish($run, 'cancelled', null);
                 } elseif ($failure->retryable && $attempt < $this->tries) {
-                    $run->forceFill(['status' => 'retry_waiting', 'error_code' => $failure->reason])->save();
+                    $delay = $failure->retryAfter ?? ($attempt === 1 ? 15 : 45);
+                    $artifacts = $run->artifacts ?? [];
+                    $artifacts['timing']['waits']['retry'] = round((float) ($artifacts['timing']['waits']['retry'] ?? 0) + $delay, 1);
+                    $run->forceFill(['status' => 'retry_waiting', 'error_code' => $failure->reason, 'artifacts' => $artifacts])->save();
                     MediaProject::whereKey($run->media_project_id)->where('active_run_id', $run->id)
                         ->where('status', '!=', 'cancel_requested')->update(['status' => 'queued', 'error_code' => $failure->reason]);
-                    $delay = $failure->retryAfter ?? ($attempt === 1 ? 15 : 45);
                     app(OperationsTelemetry::class)->retryScheduled($run, $delay);
                     $this->release($delay);
                 } else {

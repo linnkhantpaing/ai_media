@@ -199,7 +199,9 @@ class GeminiClient
             }
             // Requests to each model are spaced to the per-minute rate set in admin, across all workers.
             $speech = str_contains((string) $payload['model'], 'tts');
+            $paced = microtime(true);
             app(ProviderPacer::class)->wait((string) $payload['model'], (int) ($configuration[$speech ? 'speech_rpm' : 'text_rpm'] ?? 0));
+            RunMeter::add('pacing', microtime(true) - $paced, 0);
             // A key that is cooling down (rate limited) is skipped; the next enabled key is tried.
             // Only when every key is limited does the job wait, for the shortest remaining cooldown.
             $limited = null;
@@ -228,6 +230,7 @@ class GeminiClient
                         }
                     }
                 };
+                $sent = microtime(true);
                 try {
                     $pending = Http::setHandler($this->handler ??= \Closure::fromCallable(Utils::chooseHandler()))
                         ->async()->connectTimeout(15)
@@ -236,6 +239,7 @@ class GeminiClient
                         ->withHeaders(['x-goog-api-key' => $key, 'Api-Revision' => $configuration['api_revision']])
                         ->acceptJson()->post('https://generativelanguage.googleapis.com/v1beta/interactions', $payload);
                     $response = yield $pending instanceof LazyPromise ? $pending->buildPromise() : $pending;
+                    RunMeter::add('ai.'.$operation, microtime(true) - $sent);
                     if ($interrupted) {
                         throw $interrupted;
                     }

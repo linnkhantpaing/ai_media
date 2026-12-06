@@ -119,6 +119,12 @@ class MediaProcessingTest extends TestCase
         $project->refresh();
         $this->assertSame('completed', $project->status, (string) $project->error_code);
         $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15, 'Dubbing never lengthens or slows the original video.');
+        $timing = $run->fresh()->artifacts['timing'];
+        foreach (['voice', 'subtitles', 'render', 'verify', 'store'] as $stage) {
+            $this->assertArrayHasKey($stage, $timing['stages']['generate'], 'Each export stage records its time.');
+        }
+        $this->assertArrayHasKey('ai.speech', $timing['ai']['generate'], 'AI speech requests are counted.');
+        $this->assertSame([], $timing['open'] ?? [], 'No stage is left open after a finished export.');
         $this->assertSame(240, $project->metadata['output']['width']);
         $this->assertSame(426, $project->metadata['output']['height']);
         // Two lines are far too long for their time: each gets one rewrite request (the fake provider

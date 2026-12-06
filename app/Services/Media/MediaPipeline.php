@@ -5,9 +5,11 @@ namespace App\Services\Media;
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
 use App\Models\MediaRun;
+use App\Models\MediaTask;
 use App\Services\Brand\PostKits;
 use App\Services\UsageLedger;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class MediaPipeline
@@ -44,9 +46,46 @@ class MediaPipeline
         $progress = min(99, (int) floor(($finished + ($complete ? 0 : $stageProgress / 100)) / max(1, count($stages)) * 100));
         $progress = min(99, max((int) $run->progress, $progress));
         $status = $run->phase === 'analysis' ? ($key === 'translate' ? 'translating' : 'analyzing') : 'rendering';
-        $run->forceFill(['stage' => $key, 'stages' => $stages, 'progress' => $progress, 'artifacts' => [...($run->artifacts ?? []), 'stage_progress' => $stageProgress], 'status' => $status, 'error_code' => null])->save();
+        $artifacts = [...($run->artifacts ?? []), 'stage_progress' => $stageProgress, 'timing' => self::timing($run->artifacts['timing'] ?? [], $run->phase, $key, $complete)];
+        $run->forceFill(['stage' => $key, 'stages' => $stages, 'progress' => $progress, 'artifacts' => $artifacts, 'status' => $status, 'error_code' => null])->save();
         MediaProject::whereKey($run->media_project_id)->where('active_run_id', $run->id)
             ->where('status', '!=', 'cancel_requested')->update(['status' => $status, 'error_code' => null]);
+    }
+
+    /**
+     * Measurement only: wall time of each stage (per phase) and the AI request time and pacing waits
+     * collected by RunMeter since the last stage update. AI seconds are summed over requests, so they
+     * can exceed the stage time when requests run in parallel.
+     */
+    public static function timing(array $timing, string $phase, string $key, bool $complete): array
+    {
+        $now = microtime(true);
+        $open = $timing['open'][$phase.'.'.$key] ?? null;
+        if (! $complete && $open === null) {
+            $timing['open'][$phase.'.'.$key] = $now;
+        }
+        if ($complete && $open !== null) {
+            $timing['stages'][$phase][$key] = round((float) ($timing['stages'][$phase][$key] ?? 0) + $now - (float) $open, 1);
+            unset($timing['open'][$phase.'.'.$key]);
+        }
+        foreach (RunMeter::drain() as $name => $entry) {
+            $previous = $timing['ai'][$phase][$name] ?? ['seconds' => 0.0, 'count' => 0];
+            $timing['ai'][$phase][$name] = ['seconds' => round($previous['seconds'] + $entry['seconds'], 1), 'count' => $previous['count'] + $entry['count']];
+        }
+
+        return $timing;
+    }
+
+    /** Writes one log line with where this phase's time went (see "Run timing" in the log). */
+    public static function reportTiming(MediaRun $run): void
+    {
+        $run->refresh();
+        $timing = $run->artifacts['timing'] ?? [];
+        $task = MediaTask::where('media_run_id', $run->id)->latest('created_at')->first();
+        Log::info('Run timing', ['run' => $run->id, 'project' => $run->media_project_id, 'phase' => $run->phase,
+            'workflow' => $run->settings['workflow'] ?? null, 'video_seconds' => round((float) ($run->project?->metadata['duration'] ?? 0), 1),
+            'stages' => $timing['stages'][$run->phase] ?? [], 'ai' => $timing['ai'][$run->phase] ?? [], 'waits' => $timing['waits'] ?? [],
+            'queue_wait' => $task?->queue_wait_seconds, 'processing' => $task?->processing_seconds]);
     }
 
     public function analyze(MediaRun $run): void
@@ -113,6 +152,7 @@ class MediaPipeline
             }
             $this->stage($run, 'translate', true);
         }
+        self::reportTiming($run);
         DB::transaction(function () use ($run, $lines): void {
             $current = MediaRun::lockForUpdate()->findOrFail($run->id);
             $project = MediaProject::lockForUpdate()->findOrFail($current->media_project_id);
@@ -173,6 +213,7 @@ class MediaPipeline
             $storage->publish($project, preg_replace('/\.srt$/', '.ass', $result['subtitles']), 'text/x-ssa');
         }
         $this->stage($run, 'store', true);
+        self::reportTiming($run);
         $this->check($run);
         DB::transaction(function () use ($run, $result): void {
             $current = MediaRun::lockForUpdate()->findOrFail($run->id);
@@ -214,6 +255,7 @@ class MediaPipeline
             $this->stage($run, 'store', false, (int) floor(($index + 1) / count($clips) * 100));
         }
         $this->stage($run, 'store', true);
+        self::reportTiming($run);
         $this->check($run);
         DB::transaction(function () use ($run, $clips): void {
             $current = MediaRun::lockForUpdate()->findOrFail($run->id);
