@@ -155,6 +155,10 @@ class GeminiClient
     {
         return Coroutine::of(function () use ($input, $schema, $check, $operation): \Generator {
             $last = null;
+            $limited = null;
+            // Models are tried in the admin's order. A model at Google's limit (per minute or per day)
+            // hands the request to the next one at once; it is used again as soon as its limit resets.
+            // Only when every model is limited does the job wait, for the one that frees up first.
             foreach ($this->settings->resolved()['text_models'] as $model) {
                 try {
                     $response = yield $this->requestAsync([
@@ -175,13 +179,18 @@ class GeminiClient
 
                     return;
                 } catch (MediaFailure $failure) {
+                    if (in_array($failure->reason, ['provider_rate_limit', 'provider_daily_limit'], true)) {
+                        $limited = self::shorter($limited, $failure);
+
+                        continue;
+                    }
                     if (! in_array($failure->reason, ['provider_model_unavailable', 'provider_unavailable', 'provider_response_invalid'], true)) {
                         throw $failure;
                     }
                     $last = $failure;
                 }
             }
-            throw $last ?? new MediaFailure('provider_model_unavailable');
+            throw $limited ?? $last ?? new MediaFailure('provider_model_unavailable');
         });
     }
 
