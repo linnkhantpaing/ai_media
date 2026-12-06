@@ -121,12 +121,16 @@ class MediaProcessingTest extends TestCase
         $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15, 'Dubbing never lengthens or slows the original video.');
         $this->assertSame(240, $project->metadata['output']['width']);
         $this->assertSame(426, $project->metadata['output']['height']);
-        Http::assertSentCount(4);
+        // Two lines are far too long for their time: each gets one rewrite request (the fake provider
+        // cannot answer it, so the line is kept and only then sped up) besides the usual requests.
+        Http::assertSentCount(6);
+        Http::assertSent(fn ($request): bool => str_contains($request->body(), 'speak_within_seconds'), 'Each dubbed line is translated with its speaking-time budget.');
         $srt = Storage::disk('local')->get($project->subtitle_path);
-        // The 2.4 s voice for 0.2–1.0 s is sped up to end where the next speech starts (1.3 s).
-        $this->assertSame(1, preg_match('/00:00:00,200 --> 00:00:01,(\d{3})/', $srt, $end));
-        $this->assertEqualsWithDelta(300, (int) $end[1], 30, 'The caption covers the voice up to the next speech.');
-        $this->assertStringContainsString('00:00:01,300 --> ', $srt);
+        // The 2.4 s voice for 0.2–1.0 s starts early (quiet before) and borrows time up to 0.6 s past
+        // the next speech (1.3 s), so it ends near 1.9 s; the next voice follows after a short breath.
+        $this->assertSame(1, preg_match('/00:00:00,000 --> 00:00:01,(\d{3})/', $srt, $end));
+        $this->assertEqualsWithDelta(900, (int) $end[1], 40, 'The caption covers the voice up to the borrowed time.');
+        $this->assertMatchesRegularExpression('/00:00:02,0\d\d --> /', $srt);
     }
 
     public function test_crop_pad_and_manual_cover_render_real_readable_files(): void

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
 use App\Models\MediaRun;
+use App\Services\Media\GeminiClient;
 use App\Services\Media\MediaRenderer;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\MediaVoices;
@@ -62,6 +63,10 @@ class MediaNarrationContinuityTest extends TestCase
         Storage::disk('local')->makeDirectory(dirname($project->source_path));
         app(MediaRuntime::class)->execute('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=160x120:r=30', '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=48000', '-t', '10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-threads', '2', Storage::disk('local')->path($project->source_path)]);
         $this->voiceFixture('0.14*sin(2*PI*660*t)', 2.4);
+        // The last line has only ~1.7 s before the video ends: it is rewritten shorter once (not sped up).
+        $gemini = \Mockery::mock(app(GeminiClient::class))->makePartial();
+        $gemini->shouldReceive('fitLine')->once()->withArgs(fn (string $text): bool => $text === 'Third line.')->andReturn('Third.');
+        $this->app->instance(GeminiClient::class, $gemini);
 
         [$file, $directory] = $this->render($project, MediaSettings::normalize(['mode' => 'dub', 'workflow' => 'translate', 'burn_subtitles' => false]));
 
@@ -70,11 +75,14 @@ class MediaNarrationContinuityTest extends TestCase
         $this->assertGreaterThan(0.015, $this->rms($this->samples($file, 1.1, 0.2)), 'The voice starts with the original speech.');
         $this->assertGreaterThan(0.015, $this->rms($this->samples($file, 3.0, 0.2)), 'A longer voice continues into the quiet gap instead of slowing the video.');
         $this->assertLessThan(0.005, $this->rms($this->samples($file, 4.5, 0.6)), 'Quiet where nobody speaks.');
-        $this->assertGreaterThan(0.015, $this->rms($this->samples($file, 7.2, 0.2)), 'A voice that would overlap the next speech is sped up to fit before it.');
+        $this->assertGreaterThan(0.015, $this->rms($this->samples($file, 7.2, 0.2)), 'A voice longer than its speech borrows quiet time instead of being sped up.');
         $this->assertLessThan(0.002, $this->tone($this->samples($file, 4.5, 0.6), 880), 'Original speech is never mixed back in.');
         $srt = file_get_contents($directory.'/recap.srt');
         $this->assertMatchesRegularExpression('/00:00:01,000 --> 00:00:03,[34]\d\d/', $srt, 'The caption follows the voice into the gap.');
-        $this->assertStringContainsString('00:00:06,000 --> 00:00:07,600', $srt);
+        // Line 2 (2.4 s voice, 1 s speech) starts up to 0.3 s early and runs into the quiet before line 3 at natural pace.
+        $this->assertMatchesRegularExpression('/00:00:05,[789]\d\d --> 00:00:08,[0-2]\d\d/', $srt);
+        $this->assertStringContainsString('Third.', $srt);
+        $this->assertStringNotContainsString('Third line.', $srt, 'The caption shows the shorter line that is spoken.');
     }
 
     public function test_audio_running_past_the_last_video_frame_still_exports(): void
