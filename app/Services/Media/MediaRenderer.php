@@ -259,37 +259,53 @@ class MediaRenderer
         $items = fn (): array => array_map(fn (array $line, int $i): array => ['start' => (float) $line['start'], 'end' => (float) $line['end'], 'voice' => (float) $prepared[$i]['duration']], $included, array_keys($included));
         $plan = DubTimeline::plan($items(), $sourceEnd);
         $rewritten = 0;
+        $quickened = 0;
         $sameSubtitles = in_array($settings['subtitle_lang'] ?? 'same', ['same', $language], true);
         foreach ($plan as $i => $slot) {
-            $line = $included[$i];
-            if ($slot['rate'] <= DubTimeline::MAX_RATE || ($line['audio_muted'] ?? false) || trim((string) ($line['text'] ?? '')) === '') {
+            if ($slot['rate'] <= DubTimeline::MAX_RATE || ($included[$i]['audio_muted'] ?? false) || trim((string) ($included[$i]['text'] ?? '')) === '') {
                 continue;
             }
-            // Too long for the time the original allows: say it more concisely instead of speeding up.
-            $seconds = max(0.5, $slot['room'] * 0.95);
-            $syllables = max(2, (int) floor($seconds * MediaVoices::pace()));
-            $text = (string) $line['text'];
-            try {
-                $shorter = Cache::remember('dub-fit:'.hash('sha256', json_encode([$text, $syllables, $language, 'v1'], JSON_UNESCAPED_UNICODE)), now()->addDays(30),
-                    fn (): string => app(GeminiClient::class)->fitLine($text, $syllables, $seconds, $language));
-            } catch (MediaFailure $failure) {
-                if ($failure->reason === 'cancelled') {
-                    throw $failure;
+            $room = (float) $slot['room'];
+            // Too long for the time the original allows: say it more concisely (up to two rewrites,
+            // the second a little shorter) instead of speeding the voice up, which changes its colour.
+            foreach ([0.95, 0.88] as $share) {
+                if ($prepared[$i]['duration'] <= $room * DubTimeline::MAX_RATE) {
+                    break;
                 }
-
-                continue;
+                $text = (string) $included[$i]['text'];
+                $seconds = max(0.5, $room * $share);
+                $units = max(1, SpokenText::syllables(SpokenText::prepare($text, $language)));
+                // This narrator's own pace on this line decides how many syllables fit.
+                $syllables = max(2, (int) floor(min($seconds * MediaVoices::pace(), $units * $seconds / max(0.1, (float) $prepared[$i]['duration']))));
+                try {
+                    $shorter = Cache::remember('dub-fit:'.hash('sha256', json_encode([$text, $syllables, $language, 'v2'], JSON_UNESCAPED_UNICODE)), now()->addDays(30),
+                        fn (): string => app(GeminiClient::class)->fitLine($text, $syllables, $seconds, $language));
+                } catch (MediaFailure $failure) {
+                    if ($failure->reason === 'cancelled') {
+                        throw $failure;
+                    }
+                    break;
+                }
+                if (SpokenText::syllables($shorter) >= SpokenText::syllables($text) && mb_strlen($shorter) >= mb_strlen($text)) {
+                    break;
+                }
+                $included[$i] = [...$included[$i], 'text' => $shorter, ...($sameSubtitles ? ['subtitle_text' => $shorter] : [])];
+                $prepared[$i] = $prepare($included[$i]);
+                $rewritten++;
             }
-            if (SpokenText::syllables($shorter) >= SpokenText::syllables($text) && mb_strlen($shorter) >= mb_strlen($text)) {
-                continue;
+            // Still a little long: ask the narrator for a real faster take (same voice), not the computer.
+            if ($prepared[$i]['duration'] > $room * DubTimeline::MAX_RATE && VoiceDirection::engine($settings) === VoiceDirection::ENGINE) {
+                $faster = $prepare([...$included[$i], 'voice_pace_hint' => min(1.35, (float) $prepared[$i]['duration'] / $room * 1.02)]);
+                if ($faster['duration'] < $prepared[$i]['duration']) {
+                    $prepared[$i] = $faster;
+                    $quickened++;
+                }
             }
-            $included[$i] = [...$line, 'text' => $shorter, ...($sameSubtitles ? ['subtitle_text' => $shorter] : [])];
-            $prepared[$i] = $prepare($included[$i]);
-            $rewritten++;
         }
         $progress(48);
         $plan = DubTimeline::plan($items(), $sourceEnd);
         $rates = array_column($plan, 'rate');
-        Log::info('Dub timeline', ['run' => $run->id, 'lines' => count($plan), 'rewritten' => $rewritten,
+        Log::info('Dub timeline', ['run' => $run->id, 'lines' => count($plan), 'rewritten' => $rewritten, 'faster_takes' => $quickened,
             'sped_up' => count(array_filter($rates, fn (float $rate): bool => $rate > 1.0)), 'max_rate' => $rates === [] ? 1.0 : max($rates)]);
         $pieces = [];
         $translated = [];

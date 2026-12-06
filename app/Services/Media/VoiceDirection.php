@@ -70,6 +70,17 @@ final class VoiceDirection
         return implode(' ', $parts);
     }
 
+    /** Asks the narrator for a real faster take (a person talking quicker keeps the same voice). */
+    public static function faster(float $hint): string
+    {
+        if ($hint <= 1.0) {
+            return '';
+        }
+        $percent = (int) round(($hint - 1) * 100);
+
+        return ' For this part only, speak about '.$percent.'% faster than your usual pace, the way a person talks a little quicker when time is short: exactly the same voice and tone, every word clear.';
+    }
+
     /**
      * ZATLAN Voice direction: identical for every scene of a project, short and concrete, with no
      * style presets, so separate takes sound like one narrator in one session.

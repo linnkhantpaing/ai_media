@@ -34,8 +34,9 @@ class SpokenTextTest extends TestCase
     public function test_pace_factor_corrects_gently_and_leaves_close_takes_alone(): void
     {
         $this->assertSame(1.0, MediaVoices::paceFactor(51, 10.0), 'A take at the target pace is untouched.');
-        $this->assertSame(1.0, MediaVoices::paceFactor(51, 10.1), 'Under 2% off is left alone.');
-        $this->assertSame(1.15, MediaVoices::paceFactor(40, 10.0), 'A slow take is sped up at most 15%.');
-        $this->assertSame(0.82, MediaVoices::paceFactor(80, 10.0), 'A fast take is slowed at most 18%.');
+        $this->assertSame(1.0, MediaVoices::paceFactor(51, 10.05), 'Under 1% off is left alone.');
+        $this->assertSame(1.04, MediaVoices::paceFactor(40, 10.0), 'A slow take is nudged at most 4% (stretching changes the voice colour).');
+        $this->assertSame(0.96, MediaVoices::paceFactor(80, 10.0), 'A fast take is nudged at most 4%.');
+        $this->assertSame(1.0, MediaVoices::paceFactor(56, 10.0, 5.61), 'A faster take asked for by dubbing keeps its faster pace.');
     }
 }

@@ -21,11 +21,12 @@ class DubTimelineTest extends TestCase
     public function test_without_quiet_time_it_borrows_a_little_and_only_then_speeds_up_slightly(): void
     {
         // 3 s of speech, the next speech starts right after: borrow up to 0.6 s from the next line.
-        $plan = DubTimeline::plan([['start' => 0, 'end' => 3, 'voice' => 3.5], ['start' => 3, 'end' => 6, 'voice' => 2.4]], 6);
+        $plan = DubTimeline::plan([['start' => 0, 'end' => 3, 'voice' => 3.5], ['start' => 3, 'end' => 6, 'voice' => 2.6]], 6);
 
         $this->assertSame(1.0, $plan[0]['rate']);
         $this->assertEqualsWithDelta(3.62, $plan[1]['begin'], 0.001, 'The next voice waits for the first one plus a breath.');
-        $this->assertLessThanOrEqual(DubTimeline::MAX_RATE, $plan[1]['rate'], 'Any speed-up stays below what can be heard.');
+        $this->assertGreaterThan(DubTimeline::MAX_RATE, $plan[1]['rate'], 'A ~10% speed-up would be heard, so the caller shortens this line instead.');
+        $this->assertSame(DubTimeline::MAX_RATE, 1.04);
     }
 
     public function test_a_voice_starts_up_to_three_tenths_early_when_that_moment_is_quiet(): void

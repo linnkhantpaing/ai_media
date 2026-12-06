@@ -21,7 +21,7 @@ final class DubTimeline
     public const BREATH = 0.12;
 
     /** Fastest a voice may be played without the change being heard; above it the line is shortened. */
-    public const MAX_RATE = 1.1;
+    public const MAX_RATE = 1.04;
 
     /**
      * @param  list<array{start: float, end: float, voice: float}>  $items  sorted, non-overlapping speech with natural voice length
