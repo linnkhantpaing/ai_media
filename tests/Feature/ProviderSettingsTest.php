@@ -296,6 +296,23 @@ class ProviderSettingsTest extends TestCase
         ]);
     }
 
+    public function test_quota_refusals_log_the_quota_name_and_wait_but_never_the_message(): void
+    {
+        Log::spy();
+        Http::fake(['*interactions' => Http::response(['error' => ['message' => 'server-key-for-testing-only-1234 private', 'details' => [
+            ['@type' => 'type.googleapis.com/google.rpc.QuotaFailure', 'violations' => [['quotaMetric' => 'generativelanguage.googleapis.com/generate_requests', 'quotaId' => 'GenerateRequestsPerMinutePerProjectPerModel']]],
+            ['@type' => 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay' => '42s'],
+        ]]], 429)]);
+        $revision = app(ProviderSettings::class)->current()['api_revision'];
+
+        $this->actingAs($this->admin, 'admin')->postJson('/admin/settings/providers/test', $this->draft())->assertOk()->assertDontSee('server-key-for-testing-only-1234');
+
+        Log::shouldHaveReceived('warning')->with('Media provider HTTP request failed.', [
+            'model' => 'gemini-test-flash', 'http_status' => 429, 'api_revision' => $revision,
+            'quota' => ['GenerateRequestsPerMinutePerProjectPerModel'], 'retry_after' => '42s',
+        ]);
+    }
+
     public function test_provider_transport_failures_log_only_the_numeric_transport_code(): void
     {
         Log::spy();

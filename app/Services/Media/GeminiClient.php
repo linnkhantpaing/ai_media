@@ -272,11 +272,13 @@ class GeminiClient
                         'model' => $payload['model'],
                         'http_status' => $response->status(),
                         'api_revision' => $configuration['api_revision'],
-                        // Which Google limit was hit (per minute / per day, requests / tokens) and the wait it asked for.
-                        'quota' => collect((array) $response->json('error.details', []))->flatMap(fn ($detail): array => array_map(
-                            fn ($violation): string => (string) (is_array($violation) ? ($violation['quotaId'] ?? $violation['quotaMetric'] ?? '') : ''), (array) (is_array($detail) ? ($detail['violations'] ?? []) : [])))->filter()->values()->all(),
-                        'retry_after' => $response->header('Retry-After') ?: collect((array) $response->json('error.details', []))->pluck('retryDelay')->filter()->first(),
-                        'message' => mb_substr((string) $response->json('error.message', ''), 0, 300),
+                        // On a quota refusal, only Google's quota names (per minute / per day, requests /
+                        // tokens) and the wait it asked for; the provider's message is never logged.
+                        ...($response->status() === 429 ? [
+                            'quota' => collect((array) $response->json('error.details', []))->flatMap(fn ($detail): array => array_map(
+                                fn ($violation): string => mb_substr((string) (is_array($violation) ? ($violation['quotaId'] ?? '') : ''), 0, 120), (array) (is_array($detail) ? ($detail['violations'] ?? []) : [])))->filter()->values()->all(),
+                            'retry_after' => mb_substr((string) ($response->header('Retry-After') ?: collect((array) $response->json('error.details', []))->pluck('retryDelay')->filter()->first()), 0, 20),
+                        ] : []),
                     ]);
                 }
                 if ($response->status() === 429) {
