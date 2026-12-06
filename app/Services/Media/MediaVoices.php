@@ -125,7 +125,11 @@ class MediaVoices
     /** ZATLAN Voice target pace (spoken syllables per second). */
     public static function pace(): float
     {
-        return (float) config('media.narration_pace', 5.1);
+        // Each speech model has its own natural pace; a measured value replaces the default.
+        $measured = (array) config('media.narration_pace_models', []);
+        $model = $measured === [] ? '' : (string) (app(ProviderSettings::class)->resolved()['speech_model'] ?? '');
+
+        return (float) ($measured[$model] ?? config('media.narration_pace', 5.1));
     }
 
     /**

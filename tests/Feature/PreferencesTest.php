@@ -176,6 +176,8 @@ class PreferencesTest extends TestCase
         $providers = $this->mock(ProviderSettings::class);
         $providers->shouldReceive('ready')->andReturn(true);
         $providers->shouldReceive('resolved')->andReturn(['speech_model' => 'test-tts']);
+        $providers->shouldReceive('pickSpeechModel')->andReturn('test-tts');
+        $providers->shouldReceive('withConfiguration')->andReturnUsing(fn (array $configuration, callable $action) => $action());
         $gemini = $this->mock(GeminiClient::class);
         $gemini->shouldReceive('speech')->once()->andReturnUsing(function (string $text, string $voice, string $style, string $file, string $language): void {
             $this->assertSame('my', $language);

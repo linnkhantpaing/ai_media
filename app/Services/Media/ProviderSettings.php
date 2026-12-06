@@ -4,6 +4,7 @@ namespace App\Services\Media;
 
 use App\Exceptions\MediaFailure;
 use App\Services\AuditTrail;
+use App\Support\MediaSettings;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -14,6 +15,9 @@ use Illuminate\Validation\ValidationException;
 
 class ProviderSettings
 {
+    /** A short Google wait (seconds) is waited out; a longer one moves the video to the next speech model. */
+    public const SPEECH_SWITCH_WAIT = 120;
+
     private ?array $active = null;
 
     public function baseline(): array
@@ -24,7 +28,7 @@ class ProviderSettings
             'enabled' => true,
             'credentials' => $key === '' ? [] : [['id' => 'server', 'label' => 'Server key', 'secret' => $key, 'enabled' => true]],
             'text_models' => [(string) config('media.gemini_model')],
-            'speech_model' => (string) config('media.gemini_tts_model'),
+            'speech_model' => (string) config('media.gemini_tts_model'), 'speech_fallbacks' => [],
             'voice' => 'Sulafat', 'speech_rate' => 1.0, 'voice_volume' => 1.0,
             'timeout' => (int) config('media.provider_timeout'),
             'api_revision' => (string) config('media.gemini_revision'),
@@ -56,6 +60,11 @@ class ProviderSettings
 
     public function fingerprint(array $configuration): string
     {
+        // No fallback speech models is the same configuration as before they existed (saved checks stay valid).
+        if (($configuration['speech_fallbacks'] ?? []) === []) {
+            unset($configuration['speech_fallbacks']);
+        }
+
         return hash_hmac('sha256', json_encode(array_diff_key($configuration, array_flip(['auto_processing', 'worker_idle_seconds', 'text_rpm', 'speech_rpm'])), JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
@@ -66,7 +75,7 @@ class ProviderSettings
             throw new MediaFailure('provider_configuration_missing');
         }
 
-        return array_replace(['auto_processing' => true, 'worker_idle_seconds' => 30, 'text_rpm' => 0, 'speech_rpm' => 0], json_decode(Crypt::decryptString($row->configuration), true, 512, JSON_THROW_ON_ERROR));
+        return array_replace(['auto_processing' => true, 'worker_idle_seconds' => 30, 'text_rpm' => 0, 'speech_rpm' => 0, 'speech_fallbacks' => []], json_decode(Crypt::decryptString($row->configuration), true, 512, JSON_THROW_ON_ERROR));
     }
 
     private function insert(array $configuration, ?int $userId = null): int
@@ -106,6 +115,50 @@ class ProviderSettings
         }
     }
 
+    /** The speech models in the order they are tried: the main one, then the fallbacks. */
+    public function speechModels(?array $configuration = null): array
+    {
+        $configuration ??= $this->resolved();
+
+        return array_values(array_unique(array_filter([(string) $configuration['speech_model'], ...($configuration['speech_fallbacks'] ?? [])])));
+    }
+
+    /**
+     * The speech model a video uses. A video keeps the model it started with (one voice from start
+     * to end) while that model can be used within SPEECH_SWITCH_WAIT seconds; once Google's limit
+     * blocks it for longer, the first usable model in the admin's order takes over. When every
+     * model is blocked, the one that frees up first is chosen.
+     */
+    public function pickSpeechModel(?string $current = null): string
+    {
+        $configuration = $this->resolved();
+        $models = $this->speechModels($configuration);
+        if ($current !== null && in_array($current, $models, true)) {
+            $models = [$current, ...array_values(array_diff($models, [$current]))];
+        }
+        $best = null;
+        $bestWait = PHP_INT_MAX;
+        foreach ($models as $model) {
+            $wait = GeminiClient::modelWait($configuration, $model);
+            if ($wait <= self::SPEECH_SWITCH_WAIT) {
+                return $model;
+            }
+            if ($wait < $bestWait) {
+                [$best, $bestWait] = [$model, $wait];
+            }
+        }
+
+        return $best ?? (string) $configuration['speech_model'];
+    }
+
+    /** Uses this speech model for the rest of the current revision scope (see withConfiguration). */
+    public function useSpeechModel(string $model): void
+    {
+        if ($this->active !== null) {
+            $this->active['speech_model'] = $model;
+        }
+    }
+
     public function draft(array $data, bool $validateModels = true): array
     {
         if ((int) $data['revision'] !== $this->revision()) {
@@ -128,6 +181,8 @@ class ProviderSettings
         $result = [
             'enabled' => (bool) $data['enabled'], 'credentials' => $keys,
             'text_models' => array_values($data['text_models']), 'speech_model' => $data['speech_model'],
+            // Speech models tried in order when the main one has reached Google's limit.
+            'speech_fallbacks' => array_values(array_diff(array_unique($data['speech_fallbacks'] ?? $current['speech_fallbacks'] ?? []), [$data['speech_model']])),
             'voice' => $data['voice'], 'speech_rate' => (float) $data['speech_rate'], 'voice_volume' => (float) $data['voice_volume'],
             'timeout' => (int) $data['timeout'], 'api_revision' => $current['api_revision'],
             'auto_processing' => (bool) ($data['auto_processing'] ?? $current['auto_processing']),
@@ -150,6 +205,11 @@ class ProviderSettings
         }
         if ($result['speech_model'] !== $current['speech_model'] && ($known->get($result['speech_model'])['kind'] ?? null) !== 'speech') {
             throw ValidationException::withMessages(['speech_model' => 'Refresh the model list before choosing this speech model.']);
+        }
+        foreach ($result['speech_fallbacks'] as $model) {
+            if (! in_array($model, $this->speechModels($current), true) && ($known->get($model)['kind'] ?? null) !== 'speech') {
+                throw ValidationException::withMessages(['speech_fallbacks' => 'Refresh the model list before choosing this speech model.']);
+            }
         }
 
         return $result;
@@ -276,8 +336,8 @@ class ProviderSettings
             'revision' => $id, 'source' => $id ? 'workspace' : 'server', 'addedAt' => $created ? Carbon::parse($created)->toIso8601String() : null,
             'enabled' => $configuration['enabled'], 'ready' => $this->ready($configuration),
             'credentials' => array_map(fn (array $key): array => ['id' => $key['id'], 'label' => $key['label'], 'enabled' => $key['enabled'], 'masked' => '••••••••'.substr($key['secret'], -4)], $configuration['credentials']),
-            'text_models' => $configuration['text_models'], 'speech_model' => $configuration['speech_model'],
-            'voice' => \App\Support\MediaSettings::zatlanVoice((string) $configuration['voice']), 'speech_rate' => $configuration['speech_rate'], 'voice_volume' => $configuration['voice_volume'],
+            'text_models' => $configuration['text_models'], 'speech_model' => $configuration['speech_model'], 'speech_fallbacks' => $configuration['speech_fallbacks'] ?? [],
+            'voice' => MediaSettings::zatlanVoice((string) $configuration['voice']), 'speech_rate' => $configuration['speech_rate'], 'voice_volume' => $configuration['voice_volume'],
             'timeout' => $configuration['timeout'], 'apiRevision' => $configuration['api_revision'],
             'auto_processing' => $configuration['auto_processing'], 'worker_idle_seconds' => $configuration['worker_idle_seconds'],
             'text_rpm' => (int) ($configuration['text_rpm'] ?? 0), 'speech_rpm' => (int) ($configuration['speech_rpm'] ?? 0),

@@ -71,6 +71,18 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
             $attempt = (int) ($artifacts['processing_attempts_'.$run->phase] ?? 0) + 1;
             $artifacts['processing_attempts_'.$run->phase] = $attempt;
             unset($artifacts['retry_at']);
+            // One speech model per video, so every line has the same voice. It changes only when
+            // Google's limit blocks it for long; the lines are then voiced again with the next model.
+            $settings = app(ProviderSettings::class);
+            $speechModel = $settings->pickSpeechModel($artifacts['speech_model'] ?? null);
+            if (($artifacts['speech_model'] ?? null) !== $speechModel) {
+                if (isset($artifacts['speech_model'])) {
+                    $artifacts['speech_model_switches'] = (int) ($artifacts['speech_model_switches'] ?? 0) + 1;
+                    Log::info('Speech model switched', ['run' => $run->id, 'from' => $artifacts['speech_model'], 'to' => $speechModel]);
+                }
+                $artifacts['speech_model'] = $speechModel;
+            }
+            $settings->useSpeechModel($speechModel);
             $run->forceFill(['artifacts' => $artifacts])->save();
             try {
                 $pipeline->check($run);
@@ -100,8 +112,10 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                 if (self::providerLimit($failure) && ! $run->cancel_requested) {
                     // Google's per-minute or per-day limit is a wait, not a failure: saved work (scenes,
                     // voices, catalog) is kept and the run continues when the limit resets.
-                    $delay = max(5, $failure->retryAfter ?? 60);
                     $artifacts = $run->artifacts ?? [];
+                    // When another speech model is free, the video moves to it right away instead of waiting.
+                    $switch = app(ProviderSettings::class)->pickSpeechModel($artifacts['speech_model'] ?? null) !== ($artifacts['speech_model'] ?? null);
+                    $delay = $switch ? 1 : max(5, $failure->retryAfter ?? 60);
                     $artifacts['processing_attempts_'.$run->phase] = max(0, $attempt - 1);
                     $artifacts['provider_waits'] = (int) ($artifacts['provider_waits'] ?? 0) + 1;
                     $artifacts['timing']['waits']['provider_limit'] = round((float) ($artifacts['timing']['waits']['provider_limit'] ?? 0) + $delay, 1);

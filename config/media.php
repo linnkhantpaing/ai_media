@@ -39,6 +39,8 @@ return [
     'legacy_voices' => ['Kore' => 'Sulafat', 'Charon' => 'Orus', 'Fenrir' => 'Orus', 'Aoede' => 'Sulafat', 'Leda' => 'Sulafat'],
     // Burmese narration pace every scene is locked to (syllables per second, measured on both voices).
     'narration_pace' => 5.1,
+    // Measured pace of other speech models (syllables per second), used when a video falls back to them.
+    'narration_pace_models' => [],
     'separation_command' => env('MEDIA_SEPARATION_COMMAND'),
     'separation_python' => env('MEDIA_SEPARATION_PYTHON', storage_path('app/bin/separator/.venv/Scripts/python.exe')),
     'separation_models' => env('MEDIA_SEPARATION_MODELS', storage_path('app/bin/separator/models')),

@@ -207,7 +207,8 @@ class GeminiClient
             $limited = null;
             foreach (array_filter($configuration['credentials'], fn (array $key): bool => $key['enabled']) as $credential) {
                 $key = $credential['secret'];
-                $quotaKey = 'provider-cooldown:'.hash_hmac('sha256', $key, (string) config('app.key'));
+                // Google's limits are per model: a model that hit its limit does not block the others.
+                $quotaKey = self::quotaKey($key, (string) $payload['model']);
                 $wait = (int) Cache::get($quotaKey, 0) - now()->timestamp;
                 if ($wait > 0) {
                     $limited = self::shorter($limited, new MediaFailure(Cache::has($quotaKey.':daily') ? 'provider_daily_limit' : 'provider_rate_limit', true, $wait));
@@ -340,6 +341,22 @@ class GeminiClient
         Cache::put($quotaKey, now()->timestamp + $seconds, $seconds);
 
         return new MediaFailure($daily ? 'provider_daily_limit' : 'provider_rate_limit', true, $seconds);
+    }
+
+    public static function quotaKey(string $secret, string $model): string
+    {
+        return 'provider-cooldown:'.hash_hmac('sha256', $secret, (string) config('app.key')).':'.$model;
+    }
+
+    /** Seconds until this model can be used again with any enabled key (0 = it can be used now). */
+    public static function modelWait(array $configuration, string $model): int
+    {
+        $wait = null;
+        foreach (array_filter($configuration['credentials'], fn (array $key): bool => $key['enabled']) as $credential) {
+            $wait = min($wait ?? PHP_INT_MAX, max(0, (int) Cache::get(self::quotaKey($credential['secret'], $model), 0) - now()->timestamp));
+        }
+
+        return $wait ?? 0;
     }
 
     private static function shorter(?MediaFailure $current, MediaFailure $next): MediaFailure
