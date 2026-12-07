@@ -3,40 +3,23 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Database\Seeders\AdminZinSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AdminZinSeederTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function tearDown(): void
+    public function test_the_seeder_creates_the_admin_without_any_typing_and_runs_safely_twice(): void
     {
-        putenv('ADMIN_ZIN_PASSWORD');
-        unset($_ENV['ADMIN_ZIN_PASSWORD'], $_SERVER['ADMIN_ZIN_PASSWORD']);
-        parent::tearDown();
-    }
-
-    public function test_the_password_from_env_creates_the_admin_without_typing(): void
-    {
-        putenv('ADMIN_ZIN_PASSWORD=synthetic-pass-123');
-        $_ENV['ADMIN_ZIN_PASSWORD'] = $_SERVER['ADMIN_ZIN_PASSWORD'] = 'synthetic-pass-123';
-
         $this->artisan('db:seed', ['--class' => 'AdminZinSeeder', '--force' => true])->assertSuccessful();
 
-        $admin = User::where('email', 'adminzin@gmail.com')->firstOrFail();
+        $admin = User::where('email', AdminZinSeeder::EMAIL)->firstOrFail();
         $this->assertTrue((bool) $admin->is_admin);
-        $this->assertTrue(Hash::check('synthetic-pass-123', $admin->password));
-    }
+        $this->assertSame(AdminZinSeeder::PASSWORD_HASH, $admin->password, 'Stored as given, not hashed twice.');
 
-    public function test_without_env_the_password_is_asked_for_twice(): void
-    {
-        $this->artisan('db:seed', ['--class' => 'AdminZinSeeder', '--force' => true])
-            ->expectsQuestion('Password for adminzin@gmail.com (hidden)', 'typed-pass-456')
-            ->expectsQuestion('Type the password again', 'typed-pass-456')
-            ->assertSuccessful();
-
-        $this->assertTrue(Hash::check('typed-pass-456', User::where('email', 'adminzin@gmail.com')->value('password')));
+        $this->artisan('db:seed', ['--class' => 'AdminZinSeeder', '--force' => true])->assertSuccessful();
+        $this->assertSame(1, User::where('email', AdminZinSeeder::EMAIL)->count());
     }
 }
