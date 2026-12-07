@@ -159,10 +159,19 @@ class ProviderSettings
         return $best ?? (string) $configuration['speech_model'];
     }
 
+    /** The admin's main speech model, even while a video uses a fallback (see useSpeechModel). */
+    public function configuredSpeechModel(): string
+    {
+        $configuration = $this->resolved();
+
+        return (string) ($configuration['configured_speech_model'] ?? $configuration['speech_model']);
+    }
+
     /** Uses this speech model for the rest of the current revision scope (see withConfiguration). */
     public function useSpeechModel(string $model): void
     {
         if ($this->active !== null) {
+            $this->active['configured_speech_model'] ??= $this->active['speech_model'];
             $this->active['speech_model'] = $model;
         }
     }

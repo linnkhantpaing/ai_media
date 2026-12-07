@@ -31,7 +31,7 @@ class MediaNarrationFit
             'take' => (int) ($line['voice_take'] ?? 0),
         ], $lines);
 
-        return hash('sha256', json_encode(['script-speed-v1', $project->source_path, $project->fingerprint, app(ProviderSettings::class)->resolved()['speech_model'], $voice, $scenes], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode(['script-speed-v1', $project->source_path, $project->fingerprint, app(ProviderSettings::class)->configuredSpeechModel(), $voice, $scenes], JSON_THROW_ON_ERROR));
     }
 
     public function requireReady(MediaProject $project): void
