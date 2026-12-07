@@ -206,7 +206,14 @@ class MediaProjectController extends Controller
             $changes = ['title' => $data['title']];
             if (isset($data['settings'])) {
                 $settings = MediaSettings::normalize($data['settings']);
-                if (($locked->lines ?? []) !== [] && array_intersect_key($settings, array_flip(['workflow', 'source_lang', 'narration_lang', 'subtitle_lang', 'target_seconds', 'narration_style', 'story_order', 'spoilers', 'custom_style', 'character_focus', 'instructions'])) != array_intersect_key(MediaSettings::normalize($locked->settings), array_flip(['workflow', 'source_lang', 'narration_lang', 'subtitle_lang', 'target_seconds', 'narration_style', 'story_order', 'spoilers', 'custom_style', 'character_focus', 'instructions']))) {
+                $previous = MediaSettings::normalize($locked->settings);
+                // Settings the analysis used. Shorts also pick their moments by caption language,
+                // count, length and framing; caption looks, logo and music only shape the export.
+                $analysed = ['workflow', 'source_lang', 'narration_lang', 'subtitle_lang', 'target_seconds', 'narration_style', 'story_order', 'spoilers', 'custom_style', 'character_focus', 'instructions'];
+                if ($settings['workflow'] === 'shorts' || $previous['workflow'] === 'shorts') {
+                    array_push($analysed, 'caption_lang', 'shorts_count', 'shorts_length', 'shorts_framing');
+                }
+                if (($locked->lines ?? []) !== [] && array_intersect_key($settings, array_flip($analysed)) != array_intersect_key($previous, array_flip($analysed))) {
                     if (! ($data['confirm_reanalysis'] ?? false)) {
                         $this->error('confirm_reanalysis', 409);
                     }
