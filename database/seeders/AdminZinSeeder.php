@@ -5,53 +5,46 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use RuntimeException;
 
 /**
- * Creates the second administrator account. The password is never stored in the code: it is asked
- * for (hidden) when the seeder runs.
+ * Creates the second administrator account with no typing. The code holds only the bcrypt hash of
+ * the password, never the password itself.
  *
  *   php artisan db:seed --class=AdminZinSeeder            (local)
  *   php artisan db:seed --class=AdminZinSeeder --force    (server)
  */
 class AdminZinSeeder extends Seeder
 {
-    private const NAME = 'Admin Zin';
+    public const NAME = 'Admin Zin';
 
-    private const EMAIL = 'adminzin@gmail.com';
+    public const EMAIL = 'adminzin@gmail.com';
+
+    public const PASSWORD_HASH = '$2y$12$yKpzO3fAPo66Zh2I0h0RhO.CvgV5EeOkZfBlbqennkVjAaCiaXtJS';
 
     public function run(): void
     {
-        if (! $this->command) {
-            throw new RuntimeException('Run this seeder in a terminal so the password can be typed in.');
-        }
         $existing = User::where('email', self::EMAIL)->first();
         if ($existing) {
-            $this->command->warn($existing->is_admin
+            $this->command?->warn($existing->is_admin
                 ? self::EMAIL.' is already an administrator. Nothing changed.'
                 : self::EMAIL.' belongs to a customer account. Nothing changed.');
 
             return;
         }
-        $password = (string) $this->command->secret('Password for '.self::EMAIL.' (hidden)');
-        if (strlen($password) < 8 || strlen($password) > 72) {
-            throw new RuntimeException('The password must be 8 to 72 characters.');
-        }
-        if (! hash_equals($password, (string) $this->command->secret('Type the password again'))) {
-            throw new RuntimeException('The passwords do not match. Nothing changed.');
-        }
 
-        DB::transaction(function () use ($password): void {
-            (new User)->forceFill([
+        DB::transaction(function (): void {
+            $user = (new User)->forceFill([
                 'name' => self::NAME,
                 'email' => self::EMAIL,
-                'password' => Hash::make($password),
+                'password' => bin2hex(random_bytes(16)),
                 'is_admin' => true,
                 'preferred_locale' => 'my',
                 'email_verified_at' => now(),
-            ])->save();
+            ]);
+            $user->save();
+            // The ready-made hash is stored as it is (the model would otherwise hash it again).
+            DB::table('users')->where('id', $user->id)->update(['password' => self::PASSWORD_HASH]);
         });
-        $this->command->info('Administrator '.self::EMAIL.' created.');
+        $this->command?->info('Administrator '.self::EMAIL.' created.');
     }
 }
