@@ -172,6 +172,8 @@ class MediaPipeline
         // again; failed or cancelled analysis is still released without a charge.
         if ($run->status === 'awaiting_review') {
             app(UsageLedger::class)->settle($run);
+            // While the customer reviews the script, the background music is separated in advance.
+            app(EarlySeparation::class)->start($run);
         }
     }
 
