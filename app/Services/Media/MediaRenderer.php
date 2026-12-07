@@ -166,15 +166,15 @@ class MediaRenderer
             $pieces[] = ['start' => $cursor, 'length' => $tail, 'duration' => $tail, 'voice' => null, 'muted' => $allAudioMuted];
         }
         $playlist = [];
+        $encodes = [];
+        $checkpoints = [];
         foreach ($pieces as $index => $piece) {
             $name = sprintf($audioOnly ? 'clip-%05d.wav' : 'clip-%05d.mp4', $index);
             $destination = $directory.'/'.$name;
             $signature = hash('sha256', json_encode([self::AUDIO_REVISION, $piece, $settings, $source, $background], JSON_THROW_ON_ERROR));
             $checkpoint = $destination.'.sha256';
+            $playlist[] = "file '".$name."'";
             if (is_file($destination) && is_file($checkpoint) && hash_equals($signature, trim(file_get_contents($checkpoint)))) {
-                $playlist[] = "file '".$name."'";
-                $progress(50 + (int) floor(($index + 1) / count($pieces) * 45));
-
                 continue;
             }
             $held = $videoEnd !== null && $piece['start'] > $videoEnd - 0.05;
@@ -206,10 +206,19 @@ class MediaRenderer
                 array_push($args, '-map', '[v]', '-c:v', 'libx264', '-preset', 'fast', '-crf', '21', '-pix_fmt', 'yuv420p');
             }
             array_push($args, '-map', '[a]', '-t', (string) $piece['duration'], '-c:a', $audioOnly ? 'pcm_s16le' : 'aac', '-ar', '48000', '-threads', '2', $destination);
-            $this->runtime->execute('ffmpeg', $args, timeout: 180, cancelled: $cancelled, progress: fn (int $percent) => $progress(50 + (int) floor(($index + $percent / 100) / count($pieces) * 45)), duration: (float) $piece['duration']);
-            file_put_contents($checkpoint, $signature, LOCK_EX);
-            $playlist[] = "file '".$name."'";
+            $encodes[$index] = $args;
+            $checkpoints[$index] = [$checkpoint, $signature];
         }
+        // The pieces are independent: a few are encoded at once (each exactly as before), which
+        // keeps both CPUs busy between the short encodes. The playlist keeps the original order.
+        $done = count($pieces) - count($encodes);
+        $progress(50 + (int) floor($done / max(1, count($pieces)) * 45));
+        $this->runtime->executeAll('ffmpeg', $encodes, (int) config('media.clip_parallel', 2), timeout: 180, cancelled: $cancelled,
+            finished: function (int $index) use ($checkpoints, &$done, $pieces, $progress): void {
+                file_put_contents($checkpoints[$index][0], $checkpoints[$index][1], LOCK_EX);
+                $done++;
+                $progress(50 + (int) floor($done / count($pieces) * 45));
+            });
         file_put_contents($directory.'/clips.txt', implode("\n", $playlist));
         $combined = $directory.($audioOnly ? '/dubbed.wav' : '/dubbed.mp4');
         $this->runtime->execute('ffmpeg', [

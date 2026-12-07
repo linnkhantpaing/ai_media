@@ -108,6 +108,9 @@ class MediaProjectController extends Controller
     public function importYouTube(ImportYouTubeVideoRequest $request, YouTubeImports $imports): JsonResponse
     {
         $this->requireFeature('youtube');
+        if (! config('media.youtube_import')) {
+            $this->error('youtube_coming_soon', 403);
+        }
         try {
             $project = $imports->initialize($request->user()->id, $request->validated());
         } catch (MediaFailure $failure) {

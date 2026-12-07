@@ -34,7 +34,7 @@ export interface MediaProject {
 }
 export interface MediaPageProps {
     testingMode?:boolean; features?:Record<string,boolean>|null; workflows?:Record<'movie'|'translate'|'subtitles'|'shorts',StudioWorkflowRule>|null; watermark?:boolean; maxResolution?:number|null; brandKit?:BrandKit; brandKitUrl?:string; musicTracks?:MusicTrack[]; planActive?:boolean; billingUrl?:string; personalDefaults?:Partial<MediaSettings>; startPreset?:{id:number;name:string}|null; studioDefaults?:MediaSettings; initialProject: MediaProject | null; recentProjects?: MediaProject[];
-    runtime: { mediaReady: boolean; aiReady: boolean; backgroundSeparation: boolean; voices: string[]; youtubeReady: boolean };
+    runtime: { mediaReady: boolean; aiReady: boolean; backgroundSeparation: boolean; voices: string[]; youtubeReady: boolean; youtubeImport?: boolean };
     limits: { bytes: number; duration: number; chunkBytes: number };
     storage: { disk: string; ready: boolean; used: number; limit: number };
     dictionaryUrl: string; presetsUrl: string; youtubeImportUrl: string; initializeUrl: string; resumeUrlTemplate: string;

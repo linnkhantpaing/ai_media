@@ -37,6 +37,21 @@ class YouTubeImportTest extends TestCase
         });
     }
 
+    public function test_link_import_is_coming_soon_while_switched_off(): void
+    {
+        config(['media.youtube_import' => false]);
+        $user = User::factory()->create();
+        $this->actingAs($user)->postJson('/media/projects/youtube', $this->input('https://www.youtube.com/watch?v=jNQXAC9IVRw'))
+            ->assertForbidden()->assertJsonPath('code', 'youtube_coming_soon');
+        $this->actingAs($user)->postJson('/media/projects/youtube', $this->input('https://archive.org/details/short_classic'))
+            ->assertForbidden()->assertJsonPath('code', 'youtube_coming_soon');
+        $this->postJson('/library/send', ['source' => 'youtube', 'id' => 'jNQXAC9IVRw', 'workflow' => 'subtitles'])
+            ->assertForbidden()->assertJsonPath('code', 'library_youtube_coming_soon');
+        $this->assertSame(0, MediaProject::count());
+        Queue::assertNothingPushed();
+        $this->assertFalse(app(MediaRuntime::class)->capabilities()['youtubeImport'] ?? true);
+    }
+
     public function test_only_single_youtube_video_urls_are_normalized_and_external_targets_rejected(): void
     {
         foreach ([
