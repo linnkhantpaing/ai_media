@@ -8,8 +8,14 @@ namespace App\Services\Media;
  */
 final class VoiceDirection
 {
-    /** Projects created before Voice Lock keep their original prompt (and cached takes). */
-    public const ENGINE = 2;
+    /**
+     * Voice engines: 1 = classic, 2 = Voice Lock with style presets, 3 = ZATLAN Voice (two tuned
+     * narrators, spoken-text preparation, pace lock and one light master). Saved projects keep the
+     * engine they were made with, so their cached takes and sound never change.
+     */
+    public const ENGINE = 3;
+
+    public const LOCK = 2;
 
     /** Style presets shown in Studio, then the older deliveries that saved projects may still use. */
     public const DELIVERIES = [
@@ -33,13 +39,18 @@ final class VoiceDirection
 
     public static function engine(array $settings): int
     {
-        return (int) ($settings['voice_engine'] ?? 1) >= self::ENGINE ? self::ENGINE : 1;
+        $engine = (int) ($settings['voice_engine'] ?? 1);
+
+        return $engine >= self::ENGINE ? self::ENGINE : ($engine >= self::LOCK ? self::LOCK : 1);
     }
 
     /** The narration direction sent with every scene (Voice Lock); identical text for all scenes. */
     public static function style(array $settings): string
     {
-        if (self::engine($settings) < self::ENGINE) {
+        if (self::engine($settings) === self::ENGINE) {
+            return self::narrator($settings);
+        }
+        if (self::engine($settings) < self::LOCK) {
             return trim(($settings['voice_style'] ?? '').' Delivery: '.($settings['voice_delivery'] ?? 'natural').'. Pronunciation: '.json_encode($settings['name_dictionary'] ?? [], JSON_UNESCAPED_UNICODE));
         }
         $delivery = self::DELIVERIES[$settings['voice_delivery'] ?? 'recap'] ?? self::DELIVERIES['recap'];
@@ -59,6 +70,39 @@ final class VoiceDirection
         return implode(' ', $parts);
     }
 
+    /** Asks the narrator for a real faster take (a person talking quicker keeps the same voice). */
+    public static function faster(float $hint): string
+    {
+        if ($hint <= 1.0) {
+            return '';
+        }
+        $percent = (int) round(($hint - 1) * 100);
+
+        return ' For this part only, speak about '.$percent.'% faster than your usual pace, the way a person talks a little quicker when time is short: exactly the same voice and tone, every word clear.';
+    }
+
+    /**
+     * ZATLAN Voice direction: identical for every scene of a project, short and concrete, with no
+     * style presets, so separate takes sound like one narrator in one session.
+     */
+    private static function narrator(array $settings): string
+    {
+        $parts = [
+            'You are the one narrator of a whole video. Read the text exactly as written: do not add, skip or repeat words, and add no greeting or sign-off.',
+            'Speak like a skilled storyteller telling a friend about a film: warm, clear and natural, with natural rises and falls and gentle emphasis on key moments. Never theatrical, rushed, sing-song or robotic.',
+            'Keep exactly the same voice, energy, loudness and a steady, even pace in every part. This text continues the narration from the previous part, so do not read it like an opening or an ending.',
+            'Pause briefly at commas (၊ or ,) and a little longer at full stops (။ or .), with short natural breaths.',
+        ];
+        if (trim((string) ($settings['voice_style'] ?? '')) !== '') {
+            $parts[] = 'Pronunciation notes from the creator: '.trim((string) $settings['voice_style']);
+        }
+        if (! empty($settings['name_dictionary'])) {
+            $parts[] = 'Pronounce these names as given: '.json_encode($settings['name_dictionary'], JSON_UNESCAPED_UNICODE);
+        }
+
+        return implode(' ', $parts);
+    }
+
     /**
      * Tone shaping before the level match. Natural only levels the take; Broadcast adds a clean
      * low cut, presence and gentle compression (the "radio voice"); Warm adds body and softer highs.
@@ -68,6 +112,8 @@ final class VoiceDirection
         $deess = $deesser ? ',deesser=i=0.4:m=0.5:f=0.5' : '';
 
         return match ($polish) {
+            // ZATLAN Voice: keep the narrator's own sound; only remove rumble and even out peaks.
+            'clean' => 'highpass=f=70'.$deess.',acompressor=threshold=-24dB:ratio=2:attack=12:release=160:makeup=1',
             'broadcast' => 'highpass=f=75,equalizer=f=250:t=q:w=1.2:g=-2,equalizer=f=3200:t=q:w=1:g=2.5,highshelf=f=8000:g=1.5'.$deess.',acompressor=threshold=-20dB:ratio=3:attack=6:release=90:makeup=2',
             'warm' => 'highpass=f=60,equalizer=f=180:t=q:w=1:g=2,equalizer=f=3000:t=q:w=1:g=0.5,highshelf=f=7500:g=-1.5'.$deess.',acompressor=threshold=-22dB:ratio=2.5:attack=10:release=120:makeup=1.5',
             default => 'highpass=f=50',

@@ -33,7 +33,18 @@ return [
     'analysis_request_timeout' => 180,
     'analysis_slice_seconds' => 600,
     'provider_timeout' => (int) env('MEDIA_PROVIDER_TIMEOUT', 240),
-    'voices' => ['Kore', 'Charon', 'Fenrir', 'Aoede', 'Orus', 'Leda'],
+    // ZATLAN Voice: one male and one female narrator, chosen by listening tests (2026-12-06).
+    'voices' => ['Orus', 'Sulafat'],
+    // Older narrators: saved projects that use them keep working, but they are no longer offered.
+    'legacy_voices' => ['Kore' => 'Sulafat', 'Charon' => 'Orus', 'Fenrir' => 'Orus', 'Aoede' => 'Sulafat', 'Leda' => 'Sulafat'],
+    // Burmese narration pace every scene is locked to (syllables per second, measured on both voices).
+    'narration_pace' => 5.1,
+    // Fallback models used automatically after the admin's own list, so a model at Google's limit
+    // never stops work. Gemini 4 models are not used. Speech order: closest voice first.
+    'auto_text_fallbacks' => ['gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite'],
+    'auto_speech_fallbacks' => ['gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'],
+    // Measured pace of other speech models (syllables per second), used when a video falls back to them.
+    'narration_pace_models' => [],
     'separation_command' => env('MEDIA_SEPARATION_COMMAND'),
     'separation_python' => env('MEDIA_SEPARATION_PYTHON', storage_path('app/bin/separator/.venv/Scripts/python.exe')),
     'separation_models' => env('MEDIA_SEPARATION_MODELS', storage_path('app/bin/separator/models')),

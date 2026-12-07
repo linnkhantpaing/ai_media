@@ -62,7 +62,7 @@ class ProjectDefaultsTest extends TestCase
         $this->actingAs($this->admin, 'admin')->get('/admin/settings/defaults')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('settings/defaults')->where('frame', 'projectDefaults')->where('defaults.revision', 0)
             ->where('defaults.inherit_voice', true)->where('defaults.savedAt', null)->where('defaults.settings.mode', 'subs')
-            ->where('defaults.settings.output', 'burn')->where('providerVoice.voice', 'Kore')->where('backgroundReady', false)
+            ->where('defaults.settings.output', 'burn')->where('providerVoice.voice', 'Sulafat')->where('backgroundReady', false)
             ->missing('credentials')->missing('providerVoice.credentials')->missing('gemini_key'))
             ->assertDontSee('private-provider-key-for-tests');
         Http::assertNothingSent();
@@ -161,7 +161,7 @@ class ProjectDefaultsTest extends TestCase
         $project = MediaProject::factory()->create(['user_id' => $this->admin->id, 'settings' => MediaSettings::DEFAULTS, 'status' => 'ready']);
         $run = MediaRun::factory()->for($project, 'project')->create(['settings' => MediaSettings::DEFAULTS]);
         $preset = MediaPreset::factory()->create(['user_id' => $this->admin->id, 'settings' => [...MediaSettings::DEFAULTS, 'source_lang' => 'ko']]);
-        $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'voice' => 'Charon'], false))->assertOk();
+        $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'voice' => 'Orus'], false))->assertOk();
         $this->assertSame('subs', $project->fresh()->settings['mode']);
         $this->assertSame('subs', $run->fresh()->settings['mode']);
         $this->assertSame('ko', $preset->fresh()->settings['source_lang']);
@@ -175,17 +175,17 @@ class ProjectDefaultsTest extends TestCase
         $input = ['client_id' => (string) Str::uuid(), 'filename' => 'Before.mp4', 'size' => 12];
         $id = $this->actingAs($this->admin, 'web')->postJson('/media/projects', $input)->assertCreated()->json('project.id');
         $configuration = $provider->current();
-        $configuration['voice'] = 'Charon';
+        $configuration['voice'] = 'Orus';
         $configuration['speech_rate'] = 1.25;
         $configuration['voice_volume'] = 0.8;
         $provider->save($configuration, $provider->revision(), $this->admin->id);
-        $this->assertSame('Charon', MediaSettings::defaults()['voice']);
-        $this->assertSame(1.25, MediaSettings::defaults()['speech_rate']);
-        $this->assertSame('Kore', MediaProject::findOrFail($id)->settings['voice']);
-        $this->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'voice' => 'Leda', 'speech_rate' => 0.9], false, 1))->assertOk();
-        $this->assertSame('Leda', MediaSettings::defaults()['voice']);
-        $this->assertSame(0.9, MediaSettings::defaults()['speech_rate']);
-        $this->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'voice' => 'Leda'], true, 2))->assertOk()->assertJsonPath('defaults.settings.voice', 'Charon');
+        $this->assertSame('Orus', MediaSettings::defaults()['voice']);
+        $this->assertSame(1.0, MediaSettings::defaults()['speech_rate'], 'ZATLAN Voice locks the pace; a speed default no longer applies.');
+        $this->assertSame('Sulafat', MediaProject::findOrFail($id)->settings['voice']);
+        $this->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'voice' => 'Sulafat', 'speech_rate' => 0.9], false, 1))->assertOk();
+        $this->assertSame('Sulafat', MediaSettings::defaults()['voice']);
+        $this->assertSame(1.0, MediaSettings::defaults()['speech_rate']);
+        $this->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'voice' => 'Sulafat'], true, 2))->assertOk()->assertJsonPath('defaults.settings.voice', 'Orus');
     }
 
     public function test_invalid_combinations_unknown_keys_and_out_of_range_values_cannot_be_saved(): void

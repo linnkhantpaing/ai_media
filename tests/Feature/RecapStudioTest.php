@@ -316,6 +316,7 @@ class RecapStudioTest extends TestCase
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['steps' => [['type' => 'model_output', 'content' => [['type' => 'audio', 'mime_type' => 'audio/wav', 'data' => $audio]]]]])]);
         $background = Mockery::mock(MediaBackground::class);
         $background->shouldReceive('obtain')->andReturn($source);
+        $background->shouldReceive('gain')->andReturn(0.35);
         $this->app->instance(MediaBackground::class, $background);
         $base = [...$project->lines[0], 'start' => 0, 'end' => 1, 'planned_duration' => 1, 'subtitle_text' => 'Hidden caption', 'audio_muted' => true, 'subtitle_hidden' => true];
         $rows = [$base, [...$base, 'index' => 1, 'start' => 1, 'end' => 2, 'text' => 'Second voice', 'subtitle_text' => 'Visible caption', 'audio_muted' => false, 'subtitle_hidden' => false]];

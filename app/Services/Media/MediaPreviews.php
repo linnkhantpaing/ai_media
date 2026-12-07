@@ -25,7 +25,12 @@ class MediaPreviews
             MediaPreview::whereKey($preview->id)->whereNull('provider_revision_id')->update(['provider_revision_id' => app(ProviderSettings::class)->snapshot()]);
             $preview->refresh();
         }
-        app(ProviderSettings::class)->withRevision($preview->provider_revision_id, fn () => $this->perform($preview));
+        app(ProviderSettings::class)->withRevision($preview->provider_revision_id, function () use ($preview): void {
+            // A preview speaks with the same model as the project's video.
+            $run = $preview->project?->active_run_id ? MediaRun::find($preview->project->active_run_id) : null;
+            app(ProviderSettings::class)->useSpeechModel(app(ProviderSettings::class)->pickSpeechModel($run?->artifacts['speech_model'] ?? null));
+            $this->perform($preview);
+        });
     }
 
     private function perform(MediaPreview $preview): void

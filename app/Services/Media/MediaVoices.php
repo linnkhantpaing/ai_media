@@ -10,6 +10,12 @@ use Illuminate\Support\Facades\Storage;
 
 class MediaVoices
 {
+    /**
+     * Most a voice is ever time-stretched by the computer (either way). Stretching changes the voice's
+     * colour, so anything more is done by the narrator (a faster take) or by shorter wording.
+     */
+    public const MAX_ADJUST = 0.04;
+
     /** A planned recap scene may run at most this much longer than its voice (a short natural pause). */
     public const MIN_FILL = 0.92;
 
@@ -47,8 +53,11 @@ class MediaVoices
         if ($cancelled()) {
             throw new MediaFailure('cancelled');
         }
-        $polish = in_array($settings['voice_polish'] ?? 'broadcast', VoiceDirection::POLISH, true) ? $settings['voice_polish'] ?? 'broadcast' : 'broadcast';
-        $signature = hash('sha256', 'scene-master-v1:'.$polish.':'.hash_file('sha256', $voice['path']));
+        $zatlan = VoiceDirection::engine($settings) === VoiceDirection::ENGINE;
+        $polish = $zatlan ? 'clean' : (in_array($settings['voice_polish'] ?? 'broadcast', VoiceDirection::POLISH, true) ? $settings['voice_polish'] ?? 'broadcast' : 'broadcast');
+        $units = $zatlan && ($settings['narration_lang'] ?? 'my') === 'my' ? (int) ($voice['units'] ?? 0) : 0;
+        $target = self::pace() * max(1.0, (float) ($voice['pace_hint'] ?? 1.0));
+        $signature = hash('sha256', 'scene-master-v1:'.$polish.':'.hash_file('sha256', $voice['path']).($zatlan ? ':pace-v3:'.$units.':'.$target : ''));
         $file = $directory.'/voice-edges-'.$signature.'.wav';
         if (! is_file($file)) {
             $trim = 'silenceremove=start_periods=1:start_duration=0.015:start_threshold=-55dB:start_silence=0.01:window=0.01';
@@ -66,9 +75,12 @@ class MediaVoices
                     throw new MediaFailure('provider_response_invalid');
                 }
                 $gain = $this->levelGain($shaped, $measure, $directory, $cancelled);
+                // Pace lock: every scene is brought to the same speaking pace (pitch kept), so scenes
+                // never sound faster or slower than each other. Only small corrections are applied.
+                $tempo = $units >= 6 ? self::paceFactor($units, (float) ($probe['format']['duration'] ?? 0), $target) : 1.0;
                 $this->runtime->execute('ffmpeg', [
                     '-nostdin', '-v', 'error', '-y', '-i', $shaped,
-                    '-af', 'volume='.$gain.'dB,alimiter=limit=0.89:level=false',
+                    '-af', ($tempo !== 1.0 ? $this->tempo($tempo).',' : '').'volume='.$gain.'dB,alimiter=limit=0.89:level=false',
                     '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $file.'.partial',
                 ], timeout: 90, cancelled: $cancelled);
                 rename($file.'.partial', $file);
@@ -110,6 +122,37 @@ class MediaVoices
         return round(max(-15.0, min(20.0, VoiceDirection::TARGET_LUFS - $loudness)), 2);
     }
 
+    /** ZATLAN Voice target pace (spoken syllables per second). */
+    public static function pace(): float
+    {
+        // Each speech model has its own natural pace; a measured value replaces the default.
+        $measured = (array) config('media.narration_pace_models', []);
+        $model = $measured === [] ? '' : (string) (app(ProviderSettings::class)->resolved()['speech_model'] ?? '');
+
+        return (float) ($measured[$model] ?? config('media.narration_pace', 5.1));
+    }
+
+    /**
+     * Tempo that nudges a take toward the target pace, never more than MAX_ADJUST (inaudible): the
+     * narrator's own pace is trusted, and small differences between lines are natural.
+     */
+    public static function paceFactor(int $units, float $seconds, ?float $target = null): float
+    {
+        if ($units <= 0 || $seconds <= 0.2) {
+            return 1.0;
+        }
+        $factor = max(1 - self::MAX_ADJUST, min(1 + self::MAX_ADJUST, ($target ?? self::pace()) / ($units / $seconds)));
+
+        return abs($factor - 1) < 0.01 ? 1.0 : round($factor, 4);
+    }
+
+    private function tempo(float $factor): string
+    {
+        $this->rubberband ??= str_contains($this->runtime->execute('ffmpeg', ['-hide_banner', '-filters']), 'rubberband');
+
+        return $this->rubberband ? 'rubberband=tempo='.$factor.':pitch=1:formant=preserved' : 'atempo='.$factor;
+    }
+
     /**
      * Plays a voice at the chosen speaking speed with pitch-preserving tempo. A voice shorter than its
      * scene is never stretched to fill it (a drawn-out sentence sounds unnatural); the rest of the scene
@@ -137,15 +180,28 @@ class MediaVoices
 
     public function line(MediaProject $project, array $line, array $settings, callable $cancelled): array
     {
-        $identity = [$settings['narration_lang'] ?? 'my', $settings['voice_delivery'] ?? 'natural', $settings['name_dictionary'] ?? [], $line['text'], $settings['voice'], $settings['voice_style'], app(ProviderSettings::class)->resolved()['speech_model']];
-        $legacy = VoiceDirection::engine($settings) < VoiceDirection::ENGINE;
-        if (! $legacy) {
+        $engine = VoiceDirection::engine($settings);
+        $zatlan = $engine === VoiceDirection::ENGINE;
+        $language = $settings['narration_lang'] ?? 'my';
+        // ZATLAN Voice speaks a prepared copy of the line (numbers as words, no symbols); subtitles keep the script.
+        $spoken = $zatlan ? SpokenText::prepare((string) $line['text'], $language) : (string) $line['text'];
+        $identity = [$language, $settings['voice_delivery'] ?? 'natural', $settings['name_dictionary'] ?? [], $line['text'], $settings['voice'], $settings['voice_style'], app(ProviderSettings::class)->resolved()['speech_model']];
+        if ($zatlan) {
+            $identity = [$language, $spoken, $settings['voice'], $settings['voice_style'] ?? '', $settings['name_dictionary'] ?? [], app(ProviderSettings::class)->resolved()['speech_model'], 'zatlan-voice-v3'];
+        }
+        $legacy = $engine < VoiceDirection::LOCK;
+        if ($engine === VoiceDirection::LOCK) {
             $identity[] = 'voice-lock-v1';
         }
         // A retake asks for a new performance of the same text: only that scene gets a new file.
         $take = max(0, (int) ($line['voice_take'] ?? 0));
         if ($take > 0) {
             $identity[] = 'take:'.$take;
+        }
+        // Dubbing may ask the narrator to say a tight line a little faster (a real faster take, same voice).
+        $hint = $zatlan ? max(1.0, min(1.35, round((float) ($line['voice_pace_hint'] ?? 1.0), 2))) : 1.0;
+        if ($hint > 1.0) {
+            $identity[] = 'pace-hint:'.$hint;
         }
         $hash = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
         $relative = 'media/'.$project->id.'/voices/'.$hash.'.wav';
@@ -161,7 +217,7 @@ class MediaVoices
             }
         }
 
-        return Cache::lock('media-voice:'.$hash.':'.$project->id, 300)->block(10, function () use ($project, $line, $settings, $cancelled, $relative): array {
+        return Cache::lock('media-voice:'.$hash.':'.$project->id, 300)->block(10, function () use ($project, $spoken, $settings, $cancelled, $relative, $zatlan, $hint): array {
             $local = Storage::disk('local');
             $file = $local->path($relative);
             $local->makeDirectory(dirname($relative));
@@ -169,7 +225,7 @@ class MediaVoices
                 try {
                     $this->storage->materialize($project, $relative);
                 } catch (MediaFailure) {
-                    $this->gemini->speech($line['text'], $settings['voice'], VoiceDirection::style($settings), $file.'.partial', $settings['narration_lang'] ?? 'my');
+                    $this->synthesize($spoken, $settings, $file.'.partial', $hint);
                     if ($cancelled()) {
                         if (is_file($file.'.partial')) {
                             unlink($file.'.partial');
@@ -189,7 +245,40 @@ class MediaVoices
                 $this->storage->publish($project, $relative, 'audio/wav');
             }
 
-            return ['path' => $file, 'relative' => $relative, 'duration' => $duration];
+            return ['path' => $file, 'relative' => $relative, 'duration' => $duration, 'units' => $zatlan ? SpokenText::syllables($spoken) : 0, 'pace_hint' => $hint];
         });
+    }
+
+    /**
+     * One take from the speech model. A ZATLAN Voice take whose pace is far from normal has usually
+     * skipped or repeated words, so it is retaken once and the closer of the two is kept.
+     */
+    private function synthesize(string $text, array $settings, string $destination, float $hint = 1.0): void
+    {
+        $language = $settings['narration_lang'] ?? 'my';
+        $style = VoiceDirection::style($settings).VoiceDirection::faster($hint);
+        $this->gemini->speech($text, $settings['voice'], $style, $destination, $language);
+        $units = SpokenText::syllables($text);
+        if (VoiceDirection::engine($settings) !== VoiceDirection::ENGINE || $language !== 'my' || $units < 8) {
+            return;
+        }
+        $miss = fn (string $file): float => abs(log(max(0.01, $units / max(0.1, (float) ($this->runtime->probe($file)['format']['duration'] ?? 0))) / (self::pace() * $hint)));
+        $first = $miss($destination);
+        if ($first <= log(1.6)) {
+            return;
+        }
+        $retake = $destination.'.retake.wav';
+        try {
+            $this->gemini->speech($text, $settings['voice'], $style, $retake, $language);
+            if ($miss($retake) < $first) {
+                rename($retake, $destination);
+            }
+        } catch (MediaFailure) {
+            // Keep the first take; a provider wait or error must not lose usable audio.
+        } finally {
+            if (is_file($retake)) {
+                unlink($retake);
+            }
+        }
     }
 }

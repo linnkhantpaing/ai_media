@@ -14,6 +14,11 @@ class MediaBackground
 {
     private const REVISION = 'UVR-MDX-NET-Inst_HQ_3-selected-v2';
 
+    /** Target level of the background bed at the default volume: about 10 dB under the narration. */
+    public const BED_LUFS = -26.0;
+
+    public const DEFAULT_VOLUME = 0.35;
+
     public function __construct(private MediaRuntime $runtime, private MediaStorage $storage) {}
 
     public function available(): bool
@@ -36,6 +41,45 @@ class MediaBackground
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /**
+     * Linear gain for the separated background so that, at the default volume (0.35), it sits about
+     * 10 dB under the narration (-16 LUFS) whatever the source music level was. The volume slider then
+     * moves it up or down from there. A near-silent background is never boosted into noise.
+     */
+    public function gain(string $file, float $volume): float
+    {
+        if ($volume <= 0) {
+            return 0.0;
+        }
+        $relative = 20 * log10($volume / self::DEFAULT_VOLUME);
+        $loudness = Cache::remember('media-background-lufs:'.sha1($file.'|'.@filemtime($file).'|'.@filesize($file)), now()->addDays(30), fn (): ?float => $this->loudness($file));
+        if ($loudness === null || $loudness < -55) {
+            return round($volume, 4);
+        }
+        $decibels = max(-30.0, min(18.0, self::BED_LUFS - $loudness)) + $relative;
+
+        return round(10 ** ($decibels / 20), 4);
+    }
+
+    /** Integrated loudness (LUFS) of an audio file, or null when it cannot be measured. */
+    private function loudness(string $file): ?float
+    {
+        $measure = 'background-lufs-'.sha1($file.microtime()).'.txt';
+        $path = dirname($file).'/'.$measure;
+        try {
+            $this->runtime->execute('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', $file, '-af', 'ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.I:file='.$measure, '-f', 'null', '-'], directory: dirname($file), timeout: 300);
+            $text = is_file($path) ? (string) file_get_contents($path) : '';
+        } catch (MediaFailure) {
+            return null;
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
+        return preg_match_all('/lavfi\.r128\.I=(-?[0-9.]+)/', $text, $matches) ? (float) end($matches[1]) : null;
     }
 
     /** @return list<array{start: float, end: float, offset: float}> */

@@ -131,7 +131,7 @@ class ProviderSettingsTest extends TestCase
     {
         $draft = $this->draft();
         $draft['credentials'][0]['secret'] = 'replacement-private-secret-9999';
-        $draft['voice'] = 'Charon';
+        $draft['voice'] = 'Orus';
         $draft['speech_rate'] = 1.15;
         $draft['timeout'] = 90;
         $response = $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/providers', $draft)->assertOk();
@@ -140,8 +140,8 @@ class ProviderSettingsTest extends TestCase
         $raw = DB::table('media_provider_revisions')->where('id', $id)->value('configuration');
         $this->assertStringNotContainsString('replacement-private-secret', $raw);
         $this->assertSame('replacement-private-secret-9999', json_decode(Crypt::decryptString($raw), true)['credentials'][0]['secret']);
-        $this->assertSame('Charon', MediaSettings::defaults()['voice']);
-        $this->assertSame(1.15, MediaSettings::defaults()['speech_rate']);
+        $this->assertSame('Orus', MediaSettings::defaults()['voice']);
+        $this->assertSame(1.0, MediaSettings::defaults()['speech_rate'], 'ZATLAN Voice locks the pace; a speed default no longer applies.');
         $this->assertSame('Kore', MediaSettings::normalize(['voice' => 'Kore'])['voice']);
         config(['media.gemini_key' => '', 'media.gemini_model' => 'disabled-env-model', 'media.gemini_tts_model' => 'disabled-env-tts']);
         Http::fake(['*interactions' => Http::response($this->providerOutput(['text' => 'short']))]);
@@ -268,6 +268,21 @@ class ProviderSettingsTest extends TestCase
         }
     }
 
+    public function test_a_retry_after_of_hours_without_a_quota_name_is_the_daily_limit(): void
+    {
+        $this->actingAs($this->admin, 'admin')->putJson('/admin/settings/providers', $this->draft())->assertOk();
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-01 20:00:00', 'America/Los_Angeles'));
+        // What Google sent for the speech model: no quota name, only Retry-After of ~19 hours.
+        Http::fake(['*interactions' => Http::response(['error' => ['code' => 429]], 429, ['Retry-After' => '68665'])]);
+        try {
+            app(GeminiClient::class)->shorten('line', 2);
+            $this->fail('Daily limit was ignored.');
+        } catch (MediaFailure $failure) {
+            $this->assertSame('provider_daily_limit', $failure->reason, 'Not retried every 15 minutes.');
+            $this->assertEqualsWithDelta(4 * 3600 + 60, $failure->retryAfter, 5, 'Waits for the Pacific midnight reset.');
+        }
+    }
+
     public function test_draft_connection_tests_are_revision_specific_and_do_not_save_failed_keys(): void
     {
         $draft = $this->draft();
@@ -293,6 +308,23 @@ class ProviderSettingsTest extends TestCase
 
         Log::shouldHaveReceived('warning')->once()->with('Media provider HTTP request failed.', [
             'model' => 'gemini-test-flash', 'http_status' => 503, 'api_revision' => $revision,
+        ]);
+    }
+
+    public function test_quota_refusals_log_the_quota_name_and_wait_but_never_the_message(): void
+    {
+        Log::spy();
+        Http::fake(['*interactions' => Http::response(['error' => ['message' => 'server-key-for-testing-only-1234 private', 'details' => [
+            ['@type' => 'type.googleapis.com/google.rpc.QuotaFailure', 'violations' => [['quotaMetric' => 'generativelanguage.googleapis.com/generate_requests', 'quotaId' => 'GenerateRequestsPerMinutePerProjectPerModel']]],
+            ['@type' => 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay' => '42s'],
+        ]]], 429)]);
+        $revision = app(ProviderSettings::class)->current()['api_revision'];
+
+        $this->actingAs($this->admin, 'admin')->postJson('/admin/settings/providers/test', $this->draft())->assertOk()->assertDontSee('server-key-for-testing-only-1234');
+
+        Log::shouldHaveReceived('warning')->with('Media provider HTTP request failed.', [
+            'model' => 'gemini-test-flash', 'http_status' => 429, 'api_revision' => $revision,
+            'quota' => ['GenerateRequestsPerMinutePerProjectPerModel'], 'retry_after' => '42s',
         ]);
     }
 

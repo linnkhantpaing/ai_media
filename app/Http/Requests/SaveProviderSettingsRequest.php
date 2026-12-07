@@ -25,6 +25,8 @@ class SaveProviderSettingsRequest extends FormRequest
             'text_models' => ['required', 'array', 'min:1', 'max:4'],
             'text_models.*' => ['required', 'string', 'distinct', 'regex:/^gemini-[a-zA-Z0-9._-]{1,100}$/'],
             'speech_model' => ['required', 'string', 'regex:/^gemini-[a-zA-Z0-9._-]*tts[a-zA-Z0-9._-]*$/'],
+            'speech_fallbacks' => ['sometimes', 'array', 'max:4'],
+            'speech_fallbacks.*' => ['required', 'string', 'distinct', 'regex:/^gemini-[a-zA-Z0-9._-]*tts[a-zA-Z0-9._-]*$/'],
             'voice' => ['required', Rule::in(config('media.voices'))],
             'speech_rate' => ['required', 'numeric', 'between:0.5,2'],
             'voice_volume' => ['required', 'numeric', 'between:0,2'],

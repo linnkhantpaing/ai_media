@@ -172,7 +172,7 @@ Object.assign(words,{
  'Retake voice':['အသံ ပြန်ထုတ်ရန်','อัดเสียงใหม่'],
  'New take of this scene’s voice only. Other scenes stay as they are.':['ဤဇာတ်ဝင်ခန်း၏ အသံကိုသာ အသစ်ပြန်ထုတ်မည်။ အခြားဇာတ်ဝင်ခန်းများ မပြောင်းပါ။','สร้างเสียงใหม่เฉพาะฉากนี้ ฉากอื่นยังเหมือนเดิม'],
 });
-Object.assign(words,{'Turn on Voice Lock':['Voice Lock ဖွင့်ရန်','เปิด Voice Lock']});
+Object.assign(words,{'ZATLAN Voice':['ZATLAN Voice','ZATLAN Voice'],'One natural narrator for the whole video. Every scene keeps the same pace and loudness.':['ဗီဒီယိုတစ်ခုလုံး သဘာဝကျတဲ့ အသံတစ်ခုတည်းနဲ့ ပြောပါတယ်။ Scene တိုင်း အရှိန်နဲ့ အသံကျယ်မှု တူညီပါတယ်။','ผู้บรรยายเสียงธรรมชาติคนเดียวตลอดวิดีโอ ทุกฉากมีจังหวะและความดังเท่ากัน'],'Older voice':['အသံ ဗားရှင်းအဟောင်း','เสียงรุ่นเก่า'],'This project uses an older narrator. Switch to ZATLAN Voice for a more natural, steady narration.':['ဤ Project သည် အသံအဟောင်းကို သုံးထားပါသည်။ ပိုသဘာဝကျပြီး အရှိန်မှန်သော အသံအတွက် ZATLAN Voice သို့ ပြောင်းပါ။','โปรเจกต์นี้ใช้เสียงรุ่นเก่า เปลี่ยนเป็น ZATLAN Voice เพื่อการบรรยายที่เป็นธรรมชาติและสม่ำเสมอกว่า'],'Switch to ZATLAN Voice':['ZATLAN Voice သို့ ပြောင်းရန်','เปลี่ยนเป็น ZATLAN Voice'],'Pronunciation notes':['အသံထွက် မှတ်စု','หมายเหตุการออกเสียง'],'Turn on Voice Lock':['Voice Lock ဖွင့်ရန်','เปิด Voice Lock']});
 Object.assign(words,{'Preparing Voice & Look':['အသံနှင့် အပြင်အဆင် ပြင်ဆင်နေသည်','กำลังเตรียมเสียงและรูปลักษณ์'],'Saving your script. Long scripts can take a moment — the tools unlock when it is done.':['စာမူကို သိမ်းနေပါသည်။ စာမူရှည်လျှင် ခဏကြာနိုင်ပါသည် — ပြီးလျှင် ကိရိယာများ အသုံးပြုနိုင်ပါမည်။','กำลังบันทึกสคริปต์ สคริปต์ยาวอาจใช้เวลาสักครู่ เครื่องมือจะใช้ได้เมื่อเสร็จ']});
 
 Object.assign(words,{
