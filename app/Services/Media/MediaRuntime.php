@@ -104,6 +104,7 @@ class MediaRuntime
             'backgroundSeparation' => app(MediaBackground::class)->available(),
             'voices' => config('media.voices'),
             'youtubeReady' => app(YouTubeDownloader::class)->available(),
+            'youtubeImport' => (bool) config('media.youtube_import'),
         ];
     }
 }

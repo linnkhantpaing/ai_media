@@ -27,6 +27,8 @@
 .recap-studio .source-input-tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:12px;border:1px solid var(--border);background:var(--input);margin-bottom:14px;gap:4px}
 .recap-studio .source-input-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:32px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--text-secondary);font-size:10px;padding:6px;cursor:pointer}
 .recap-studio .source-input-tabs button svg{width:15px;height:15px;flex-shrink:0}
+.recap-studio .source-input-tabs button:disabled{cursor:not-allowed;opacity:.55}
+.recap-studio .source-soon-badge{margin-left:2px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--primary) 18%,transparent);color:var(--primary);font-size:9px;font-weight:700;line-height:1.4;white-space:nowrap}
 .recap-studio .source-input-tabs button.selected{border-color:color-mix(in srgb,var(--primary) 65%,var(--border));background:color-mix(in srgb,var(--primary) 16%,var(--surface));color:var(--text)}
 .recap-studio .source-upload-zone{min-height:253px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:0;border-radius:14px;padding:24px 14px;background:transparent;box-shadow:inset 3px 3px 12px #00000030,inset -2px -2px 8px #ffffff04;text-align:center;transition:box-shadow .2s}
 .recap-studio .source-upload-zone.is-dragging{background:transparent;box-shadow:inset 0 0 0 2px var(--mint),0 0 20px color-mix(in srgb,var(--mint) 13%,transparent)}

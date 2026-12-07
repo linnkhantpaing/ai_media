@@ -552,7 +552,7 @@ function SendDialog({ item, plan, endpoints, t, onClose }: { item: Item; plan: P
             router.visit(res.redirect);
         } catch (failure) {
             const fields = failure instanceof MediaApiError ? failure.fields : {};
-            setError(Object.values(fields)[0]?.[0] ?? (failure instanceof MediaApiError && failure.code === 'library_limit' ? t('limited') : t('error')));
+            setError(Object.values(fields)[0]?.[0] ?? (failure instanceof MediaApiError && failure.code === 'library_limit' ? t('limited') : failure instanceof MediaApiError && failure.code === 'library_youtube_coming_soon' ? t('youtubeSoon') : t('error')));
             setBusy(false);
         }
     }

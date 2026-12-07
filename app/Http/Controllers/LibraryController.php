@@ -102,6 +102,9 @@ class LibraryController extends Controller
     {
         $data = $request->validate(['source' => ['required', Rule::in(['youtube', 'archive'])], 'id' => ['required', 'string', 'regex:/^[A-Za-z0-9._-]{1,100}$/'],
             'workflow' => ['required', Rule::in(MediaLibrary::WORKFLOWS)]]);
+        if ($data['source'] === 'youtube' && ! config('media.youtube_import')) {
+            return response()->json(['code' => 'library_youtube_coming_soon'], 403);
+        }
         try {
             $project = $library->send($request->user(), $data['source'], $data['id'], $data['workflow']);
         } catch (LibraryUnavailable $failure) {

@@ -20,6 +20,9 @@ return [
     'max_upload_bytes' => (int) env('MEDIA_MAX_UPLOAD_BYTES', 2147483648),
     'max_duration_seconds' => (int) env('MEDIA_MAX_DURATION_SECONDS', 600),
     'ytdlp' => $tool(env('YTDLP_PATH'), 'yt-dlp'),
+    // Importing from a YouTube / Archive.org link in New Project (and sending YouTube videos from the
+    // Media Library). Off until YouTube access is set up for the server: the tab shows "Coming soon".
+    'youtube_import' => (bool) env('MEDIA_YOUTUBE_IMPORT', false),
     'node_binary' => env('MEDIA_NODE_BINARY'),
     'chunk_bytes' => 4 * 1024 * 1024,
     'ffmpeg' => $tool(env('FFMPEG_PATH'), 'ffmpeg'),

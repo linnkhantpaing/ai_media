@@ -1,6 +1,8 @@
 import {useMediaText} from '@/lib/media-i18n';
 const words:Record<string,[string,string]>={
 'Preview scene':['နမူနာကြည့်မည့် ဇာတ်ဝင်ခန်း','ฉากตัวอย่าง'],
+'Coming soon':['မကြာမီ','เร็ว ๆ นี้'],
+'YouTube links are coming soon. Upload your video file for now.':['YouTube link ဖြင့် ထည့်ခြင်းကို မကြာမီ ဖွင့်ပေးပါမည်။ ယခု video file ကို upload လုပ်ပါ။','การเพิ่มด้วยลิงก์ YouTube จะเปิดเร็ว ๆ นี้ ตอนนี้กรุณาอัปโหลดไฟล์วิดีโอ'],
 'Continue Review Script':['ဆက်သွားရန်','ดำเนินการต่อ'],
 'Dictionary saved':['နာမည်စာရင်း သိမ်းပြီးပါပြီ','บันทึกพจนานุกรมชื่อแล้ว'],
 'Saved for your account. Reused in new videos.':['သင့်အကောင့်တွင် သိမ်းပြီး ဗီဒီယိုအသစ်များ၌ ပြန်သုံးပေးမည်။','บันทึกสำหรับบัญชีคุณ และใช้ซ้ำในวิดีโอใหม่'],
