@@ -158,6 +158,23 @@ class ShortsMakerTest extends TestCase
         $this->assertSame('included', PackageCatalog::workflows(['features' => ['shorts' => true]])['shorts']['access']);
     }
 
+    public function test_changing_what_picks_the_moments_asks_to_find_them_again_but_looks_keep_the_clips(): void
+    {
+        $clip = ['index' => 0, 'start' => 1.0, 'end' => 20.0, 'title' => 'Clip', 'text' => 'Clip', 'included' => true];
+        $project = MediaProject::factory()->create(['status' => 'awaiting_review', 'settings' => $this->settings(), 'lines' => [$clip]]);
+        $this->actingAs($project->user);
+        $save = fn (array $extra, bool $confirm = false) => $this->patchJson('/media/projects/'.$project->id, ['title' => 'Shorts', 'settings' => $this->settings($extra), 'confirm_reanalysis' => $confirm]);
+
+        // Caption looks, logo and music only shape the export: the clips stay.
+        $save(['caption_style' => 'karaoke', 'caption_color' => '#22C55E', 'caption_position' => 'lower', 'brand_mark' => 'corner'])->assertOk()->assertJsonCount(1, 'project.lines');
+        foreach ([['caption_lang' => 'my'], ['shorts_count' => 3], ['shorts_length' => 'medium'], ['shorts_framing' => 'blur'], ['instructions' => 'funny moments']] as $change) {
+            $save($change)->assertConflict()->assertJsonPath('code', 'confirm_reanalysis');
+        }
+        $this->assertCount(1, $project->fresh()->lines, 'Nothing changes until the customer confirms.');
+        $save(['caption_lang' => 'my'], true)->assertOk()->assertJsonCount(0, 'project.lines')->assertJsonPath('project.status', 'ready');
+        $this->assertSame('my', $project->fresh()->settings['caption_lang']);
+    }
+
     public function test_captions_are_escaped_styled_and_follow_the_settings(): void
     {
         $captions = app(ShortsCaptions::class);

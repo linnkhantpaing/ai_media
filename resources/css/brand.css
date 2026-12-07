@@ -113,8 +113,36 @@
 .bk-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .bk-row.is-end{justify-content:flex-end}
 .bk-kit .bk-stage{max-width:100%}
-.sh-brand-row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-@media(max-width:800px){.bk-kit-grid,.sh-brand-row{grid-template-columns:1fr!important}}
+@media(max-width:800px){.bk-kit-grid{grid-template-columns:1fr!important}}
+
+/* Shorts setup → Logo & music: one raised section, two cards (side by side on wide screens) */
+.sh-brand-section{display:flex;flex-direction:column;gap:14px;margin-top:18px;padding:16px;border-radius:20px;background:linear-gradient(150deg,color-mix(in srgb,var(--primary) 9%,var(--surface)),color-mix(in srgb,var(--surface) 92%,transparent) 55%);box-shadow:0 8px 22px #00000033,inset 0 1px 0 #ffffff10;min-width:0}
+.sh-brand-head{display:flex;align-items:center;gap:12px;min-width:0}
+.sh-brand-head>div{flex:1;min-width:0}
+.sh-brand-head strong{display:block;font-size:13px;line-height:1.4}
+.sh-brand-head small{display:block;margin-top:2px;font-size:10.5px;line-height:1.6;color:var(--text-secondary)}
+.sh-brand-icon{display:grid;place-items:center;flex-shrink:0;width:36px;height:36px;border-radius:12px;color:#fff;background:linear-gradient(140deg,var(--primary),color-mix(in srgb,var(--primary) 45%,#ff7ac6));box-shadow:0 6px 14px color-mix(in srgb,var(--primary) 35%,transparent),inset 0 1px 0 #ffffff40}
+.sh-brand-icon svg{width:18px;height:18px}
+.sh-optional{flex-shrink:0;padding:4px 10px;border-radius:999px;font-size:9.5px;font-weight:700;color:var(--text-secondary);background:var(--bk-card);box-shadow:var(--bk-raise)}
+.sh-brand-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+.sh-brand-card{min-width:0;padding:15px;border-radius:16px;background:var(--bk-card);box-shadow:var(--bk-raise)}
+.sh-brand-card .bk-panel-head>svg{padding:6px;width:30px;height:30px;margin-top:0;border-radius:10px;background:color-mix(in srgb,var(--primary) 16%,transparent)}
+.bk-panel.has-stage{gap:14px}
+.bk-stage-layout{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;align-items:start}
+.bk-stage-layout>.bk-stage.is-vertical{max-width:none;width:100%}
+.sh-brand-card .bk-fieldset{display:flex;flex-direction:column;gap:12px}
+.bk-stage-body{display:flex;flex-direction:column;gap:12px;min-width:0}
+.bk-stage.is-empty{display:grid;place-items:center}
+.bk-stage.is-empty .bk-stage-scene{filter:saturate(.4) brightness(.75)}
+.bk-stage.is-empty>span{position:relative;padding:7px 10px;border:1.5px dashed #ffffff70;border-radius:10px;font-size:10px;font-weight:800;letter-spacing:.14em;color:#ffffffc0;background:#00000030}
+@media(max-width:1100px){.sh-brand-grid{grid-template-columns:1fr}}
+@media(max-width:480px){
+ .sh-brand-section{padding:12px;border-radius:16px}
+ .sh-brand-card{padding:12px}
+ .bk-stage-layout{grid-template-columns:1fr}
+ .bk-stage-layout>.bk-stage.is-vertical{width:96px;margin:0 auto}
+ .sh-optional{display:none}
+}
 
 /* Admin → Background Music */
 .bk-admin{display:flex;flex-direction:column;gap:14px;max-width:960px;padding:6px 0 24px}
