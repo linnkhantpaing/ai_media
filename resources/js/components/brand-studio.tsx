@@ -90,17 +90,25 @@ export function BrandControls({ settings, change, disabled, kit, kitUrl, allowed
         if (next.opacity !== undefined) change('brand_opacity', next.opacity);
         if (next.outro !== undefined) change('brand_outro', next.outro);
     };
-    return <div className="bk-panel">
-        <header className="bk-panel-head"><StudioIcon name="image" /><div><strong>{b('brandTitle')}</strong><small>{b('brandHint')}</small></div></header>
+    const notices = <>
         {!allowed && <Locked text={b('paidOnly')} billingUrl={billingUrl} />}
         {allowed && !hasBrand && <p className="bk-notice"><StudioIcon name="info" /><span>{b('noBrand')}</span>{kitUrl && <Link className="bk-pill" href={kitUrl}>{b('openBrandKit')}</Link>}</p>}
         {allowed && hasBrand && !kit?.logo && <p className="bk-muted"><StudioIcon name="info" />{b('usingText')} {kitUrl && <Link href={kitUrl}>{b('openBrandKit')}</Link>}</p>}
-        {stage && hasBrand && <BrandStage mark={mark} kit={kit} vertical={vertical} />}
-        <fieldset className="bk-fieldset" disabled={!allowed || !hasBrand || disabled}><MarkControls value={{ ...mark, outro: !!settings.brand_outro }} onChange={patch} kit={kit} disabled={!allowed || !hasBrand || disabled} />
-            {settings.brand_outro && hasBrand && kit && <section className="bk-endcard"><header className="bk-panel-head"><StudioIcon name="sparkles" /><div><strong>{b('endCard')}</strong><small>{b('endCardHint')}</small></div></header>
-                <EndCardDesigner design={settings.brand_outro_design ?? kit.defaults.outro_design} kit={kit} vertical={vertical} project={project} disabled={!allowed || disabled} onChange={design => change('brand_outro_design', design)} /></section>}</fieldset>
-        <small className="bk-muted">{b('mp4Only')} {b('noCopyNote')}</small>
+    </>;
+    const controls = <fieldset className="bk-fieldset" disabled={!allowed || !hasBrand || disabled}><MarkControls value={{ ...mark, outro: !!settings.brand_outro }} onChange={patch} kit={kit} disabled={!allowed || !hasBrand || disabled} />
+        {settings.brand_outro && hasBrand && kit && <section className="bk-endcard"><header className="bk-panel-head"><StudioIcon name="sparkles" /><div><strong>{b('endCard')}</strong><small>{b('endCardHint')}</small></div></header>
+            <EndCardDesigner design={settings.brand_outro_design ?? kit.defaults.outro_design} kit={kit} vertical={vertical} project={project} disabled={!allowed || disabled} onChange={design => change('brand_outro_design', design)} /></section>}</fieldset>;
+    const head = <header className="bk-panel-head"><StudioIcon name="image" /><div><strong>{b('brandTitle')}</strong><small>{b('brandHint')}</small></div></header>;
+    const note = <small className="bk-muted">{b('mp4Only')} {b('noCopyNote')}</small>;
+    // With a stage (Shorts setup): the sample frame sits beside the controls; without a Brand Kit it
+    // shows where the logo would go.
+    if (stage) return <div className="bk-panel has-stage">{head}
+        <div className="bk-stage-layout">
+            {hasBrand ? <BrandStage mark={mark} kit={kit} vertical={vertical} /> : <div className={'bk-stage is-empty' + (vertical ? ' is-vertical' : '')} aria-hidden="true"><div className="bk-stage-scene" /><span>LOGO</span></div>}
+            <div className="bk-stage-body">{notices}{controls}{note}</div>
+        </div>
     </div>;
+    return <div className="bk-panel">{head}{notices}{controls}{note}</div>;
 }
 
 /** Background music picker with a listen button, volume and auto-ducking. */
