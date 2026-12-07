@@ -8,6 +8,7 @@ use App\Models\MediaProject;
 use App\Models\MediaRun;
 use App\Models\User;
 use App\Services\Media\GeminiClient;
+use App\Services\Media\MediaNarrationFit;
 use App\Services\Media\MediaPipeline;
 use App\Services\Media\ProviderSettings;
 use App\Services\UsageLedger;
@@ -175,5 +176,25 @@ class SpeechModelFallbackTest extends TestCase
         $this->assertSame(['gemini-main-tts', 'gemini-auto-tts'], $models);
         $this->assertNotSame('failed', $run->fresh()->status);
         $this->assertSame('gemini-auto-tts', $run->fresh()->artifacts['speech_model']);
+    }
+
+    public function test_a_speed_fit_measured_with_a_fallback_model_still_counts_as_ready_for_export(): void
+    {
+        $this->useFallbacks(['gemini-backup-tts']);
+        $project = MediaProject::factory()->create(['metadata' => ['duration' => 60, 'audio' => true], 'settings' => MediaSettings::normalize(['workflow' => 'movie', 'mode' => 'dub'])]);
+        $lines = [['index' => 0, 'scene_id' => 'a', 'text' => 'Line', 'start' => 0, 'end' => 5]];
+        $settings = app(ProviderSettings::class);
+        $onPage = MediaNarrationFit::signature($project, $lines, $project->settings);
+
+        // The fit preview ran while the main model was at its daily limit.
+        $this->limit('gemini-main-tts', 19 * 3600);
+        $measured = $settings->withRevision($settings->revision(), function () use ($settings, $project, $lines): string {
+            $settings->useSpeechModel($settings->pickSpeechModel());
+            $this->assertSame('gemini-backup-tts', $settings->resolved()['speech_model']);
+
+            return MediaNarrationFit::signature($project, $lines, $project->settings);
+        });
+
+        $this->assertSame($onPage, $measured, 'Export is not blocked by a fallback used for measuring.');
     }
 }
