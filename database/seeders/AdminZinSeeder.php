@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
 /**
- * Creates the second administrator account. The password is never stored in the code: it is asked
- * for (hidden) when the seeder runs.
+ * Creates the second administrator account. The password is never stored in the code: it is read
+ * from ADMIN_ZIN_PASSWORD in .env (no typing), or asked for (hidden) when that is not set.
  *
  *   php artisan db:seed --class=AdminZinSeeder            (local)
  *   php artisan db:seed --class=AdminZinSeeder --force    (server)
+ *
+ * Remove ADMIN_ZIN_PASSWORD from .env after the account is created.
  */
 class AdminZinSeeder extends Seeder
 {
@@ -34,11 +36,12 @@ class AdminZinSeeder extends Seeder
 
             return;
         }
-        $password = (string) $this->command->secret('Password for '.self::EMAIL.' (hidden)');
+        $fromEnv = (string) env('ADMIN_ZIN_PASSWORD', '');
+        $password = $fromEnv !== '' ? $fromEnv : (string) $this->command->secret('Password for '.self::EMAIL.' (hidden)');
         if (strlen($password) < 8 || strlen($password) > 72) {
             throw new RuntimeException('The password must be 8 to 72 characters.');
         }
-        if (! hash_equals($password, (string) $this->command->secret('Type the password again'))) {
+        if ($fromEnv === '' && ! hash_equals($password, (string) $this->command->secret('Type the password again'))) {
             throw new RuntimeException('The passwords do not match. Nothing changed.');
         }
 
@@ -52,6 +55,6 @@ class AdminZinSeeder extends Seeder
                 'email_verified_at' => now(),
             ])->save();
         });
-        $this->command->info('Administrator '.self::EMAIL.' created.');
+        $this->command->info('Administrator '.self::EMAIL.' created.'.($fromEnv !== '' ? ' Now remove ADMIN_ZIN_PASSWORD from .env.' : ''));
     }
 }
