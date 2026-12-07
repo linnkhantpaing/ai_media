@@ -85,6 +85,69 @@ class MediaRuntime
         return $process->getOutput();
     }
 
+    /**
+     * Runs several commands of one tool, at most $parallel at a time, with the same checks as
+     * execute(): timeout per command, cancellation and failures. $finished($key) is called as each
+     * command completes successfully. Each command is the same as when run alone, so the files
+     * produced are the same; only more of them are made at once.
+     *
+     * @param  array<int|string, list<string>>  $commands
+     */
+    public function executeAll(string $tool, array $commands, int $parallel, int $timeout = 120, ?callable $cancelled = null, ?callable $finished = null): void
+    {
+        $binary = config('media.'.$tool);
+        if (! is_string($binary) || ! is_file($binary)) {
+            throw new MediaFailure('media_tools_missing');
+        }
+        $waiting = $commands;
+        $running = [];
+        $lastCheck = 0.0;
+        try {
+            while ($waiting !== [] || $running !== []) {
+                while (count($running) < max(1, $parallel) && $waiting !== []) {
+                    if ($cancelled && $cancelled()) {
+                        throw new MediaFailure('cancelled');
+                    }
+                    $key = array_key_first($waiting);
+                    $process = new Process([$binary, ...$waiting[$key]], timeout: $timeout);
+                    unset($waiting[$key]);
+                    $process->start();
+                    $running[$key] = $process;
+                }
+                foreach ($running as $key => $process) {
+                    $process->checkTimeout();
+                    if ($process->isRunning()) {
+                        continue;
+                    }
+                    unset($running[$key]);
+                    if (! $process->isSuccessful()) {
+                        Log::warning('Media tool failed.', ['tool' => $tool, 'exit_code' => $process->getExitCode(),
+                            'error' => mb_substr(trim($process->getErrorOutput()), -1500)]);
+                        throw new MediaFailure('invalid_media');
+                    }
+                    $finished && $finished($key);
+                }
+                if ($cancelled && microtime(true) - $lastCheck > 0.5) {
+                    $lastCheck = microtime(true);
+                    if ($cancelled()) {
+                        throw new MediaFailure('cancelled');
+                    }
+                }
+                if ($running !== []) {
+                    usleep(50000);
+                }
+            }
+        } catch (ProcessTimedOutException) {
+            throw new MediaFailure('media_timeout');
+        } finally {
+            foreach ($running as $process) {
+                if ($process->isRunning()) {
+                    $process->stop(1);
+                }
+            }
+        }
+    }
+
     public function probe(string $file): array
     {
         try {

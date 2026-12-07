@@ -26,6 +26,8 @@ return [
     // Separate the background music while the customer reviews the script (Translate / Existing Recap),
     // in one low-priority process, so Generate finds it ready. Set false to separate only at Generate.
     'early_separation' => (bool) env('MEDIA_EARLY_SEPARATION', true),
+    // Dub scene clips encoded at the same time (each one exactly as before). 1 = one after another.
+    'clip_parallel' => max(1, (int) env('MEDIA_CLIP_PARALLEL', 2)),
     'node_binary' => env('MEDIA_NODE_BINARY'),
     'chunk_bytes' => 4 * 1024 * 1024,
     'ffmpeg' => $tool(env('FFMPEG_PATH'), 'ffmpeg'),
