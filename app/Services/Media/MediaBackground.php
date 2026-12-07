@@ -4,6 +4,7 @@ namespace App\Services\Media;
 
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -148,7 +149,7 @@ class MediaBackground
         $key = hash('sha256', json_encode([$project->source_path, $project->fingerprint, config('media.separation_command'), self::REVISION, $ranges]));
         $relative = 'media/'.$project->id.'/background/'.$key.'.wav';
 
-        return Cache::lock('media-background:'.$project->id, 1800)->block(10, function () use ($project, $cancelled, $progress, $relative, $ranges, $duration, $sourceDuration, $key): string {
+        return $this->locked($project->id, $cancelled, $progress, function () use ($project, $cancelled, $progress, $relative, $ranges, $duration, $sourceDuration, $key): string {
             try {
                 $file = $this->storage->materialize($project, $relative);
                 if ($this->valid($file, $duration)) {
@@ -251,6 +252,46 @@ class MediaBackground
                 }
             }
         });
+    }
+
+    /**
+     * One separation per project at a time. Another holder is waited for 10 seconds, as before;
+     * but while the early separation (made during script review) is still working, it is waited
+     * for until it finishes, with its progress shown, and the finished file is then reused.
+     */
+    private function locked(string $projectId, callable $cancelled, ?callable $progress, \Closure $work): string
+    {
+        $lock = Cache::lock('media-background:'.$projectId, 1800);
+        $since = microtime(true);
+        $shown = -1;
+        while (! $lock->get()) {
+            $early = EarlySeparation::status($projectId);
+            if ($early !== null && $early['stale']) {
+                // The early process died without letting go; its finished chunks are still reused.
+                Cache::forget(EarlySeparation::beatKey($projectId));
+                $lock->forceRelease();
+
+                continue;
+            }
+            if ($early !== null) {
+                $since = microtime(true);
+                if ($progress && $early['percent'] > $shown) {
+                    $shown = min(94, $early['percent']);
+                    $progress($shown);
+                }
+            } elseif (microtime(true) - $since >= 10) {
+                throw new LockTimeoutException;
+            }
+            if ($cancelled()) {
+                throw new MediaFailure('cancelled');
+            }
+            usleep(250000);
+        }
+        try {
+            return $work();
+        } finally {
+            $lock->release();
+        }
     }
 
     private function valid(string $file, ?float $duration): bool
