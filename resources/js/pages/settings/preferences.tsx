@@ -202,8 +202,6 @@ function VoiceCard({values,onChange,data,err,disabled,locale,t}:{values:StudioPr
   {disabled&&<p className="pref-muted pref-card-note">{t('notForSubtitles')}</p>}
   <Field label={t('narratorVoice')} error={err('voice')}><div className="pref-voice-row"><SelectField label={t('narratorVoice')} value={values.voice} disabled={disabled} onChange={voice=>onChange({voice})} options={data.voices.map(value=>({value,label:voiceLabel(value,locale)}))}/>
    <ActionTooltip label={canSample?sampleLabel+' · '+t('sampleHint'):t('sampleUnavailable')}><button type="button" className={'pref-play'+(state!=='idle'?' is-active':'')} aria-label={sampleLabel} disabled={!canSample} onClick={()=>void toggle()}><StudioIcon name={state==='loading'?'loader':state==='playing'?'pause':'triangle-play'} className={state==='loading'?'is-spinning':''}/></button></ActionTooltip></div></Field>
-  <Slider label={t('voiceSpeed')} value={values.speech_rate} min={.5} max={2} step={.05} display={value=>value.toFixed(value%.1===0?1:2).replace(/0$/,'')+'×'} disabled={disabled} error={err('speech_rate')} onChange={speech_rate=>onChange({speech_rate})}/>
-  <Slider label={t('voicePitch')} value={values.voice_pitch} min={-4} max={4} step={.5} display={value=>(value>0?'+':'')+value} disabled={disabled} error={err('voice_pitch')} onChange={voice_pitch=>onChange({voice_pitch})}/>
  </section>;
 }
 

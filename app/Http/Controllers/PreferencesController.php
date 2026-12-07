@@ -8,6 +8,7 @@ use App\Services\AiUsage;
 use App\Services\CustomerProfile;
 use App\Services\Media\GeminiClient;
 use App\Services\Media\ProviderSettings;
+use App\Services\Media\VoiceDirection;
 use App\Services\StudioPreferences;
 use App\Support\NameDictionary;
 use Closure;
@@ -127,20 +128,21 @@ class PreferencesController extends Controller
         if (! $providers->ready()) {
             return response()->json(['code' => 'ai_key_missing'], 503);
         }
-        $path = 'voice-samples/'.hash('sha256', implode('|', [$data['voice'], $data['lang'], $providers->resolved()['speech_model'] ?? '', self::SAMPLES[$data['lang']]])).'.wav';
+        $model = $providers->pickSpeechModel();
+        $path = 'voice-samples/'.hash('sha256', implode('|', ['zatlan-voice-v3', $data['voice'], $data['lang'], $model, self::SAMPLES[$data['lang']]])).'.wav';
         $disk = Storage::disk('local');
         if (! $disk->exists($path)) {
             try {
-                Cache::lock('voice-sample:'.$path, 60)->block(45, function () use ($disk, $path, $gemini, $data, $request): void {
+                Cache::lock('voice-sample:'.$path, 60)->block(45, fn () => $providers->withConfiguration([...$providers->resolved(), 'speech_model' => $model], function () use ($disk, $path, $gemini, $data, $request): void {
                     if ($disk->exists($path)) {
                         return;
                     }
                     $disk->makeDirectory('voice-samples');
                     $temporary = $path.'.part';
                     app(AiUsage::class)->begin(null, null, 'voice_sample', $request->user()->id);
-                    $gemini->speech(self::SAMPLES[$data['lang']], $data['voice'], 'Warm, clear narration for a short sample.', $disk->path($temporary), $data['lang']);
+                    $gemini->speech(self::SAMPLES[$data['lang']], $data['voice'], VoiceDirection::style(['voice_engine' => VoiceDirection::ENGINE]), $disk->path($temporary), $data['lang']);
                     $disk->move($temporary, $path);
-                });
+                }));
             } catch (MediaFailure $failure) {
                 return response()->json(['code' => $failure->reason], in_array($failure->reason, ['provider_rate_limit', 'provider_daily_limit'], true) ? 429 : 503);
             }

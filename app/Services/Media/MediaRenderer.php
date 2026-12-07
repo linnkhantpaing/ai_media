@@ -10,11 +10,13 @@ use App\Services\Brand\BrandComposer;
 use App\Services\PackageCatalog;
 use App\Support\MediaSettings;
 use App\Support\StudioTesting;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class MediaRenderer
 {
-    public const AUDIO_REVISION = 'continuous-scene-audio-v2';
+    public const AUDIO_REVISION = 'continuous-scene-audio-v3';
 
     public function __construct(private MediaRuntime $runtime, private GeminiClient $gemini, private MediaStorage $storage) {}
 
@@ -39,7 +41,8 @@ class MediaRenderer
         }
         if ($settings['mode'] === 'dub' && $settings['output'] !== 'srt') {
             $stage('voice');
-            [$source, $lines] = $this->dub($run, $source, $directory, $cancelled, fn (int $percent) => $stage('voice', false, $percent), $background, $backgroundRanges);
+            [$source, $lines] = $this->dub($run, $source, $directory, $cancelled, fn (int $percent) => $stage('voice', false, $percent), $background, $backgroundRanges,
+                $background ? app(MediaBackground::class)->gain($background, (float) $settings['background_volume']) : 0.0);
             $stage('voice', true);
         }
         $stage('subtitles');
@@ -114,7 +117,7 @@ class MediaRenderer
         return ['video' => $video, 'audio' => $audioOutput, 'subtitles' => $base.'recap.srt', 'metadata' => $metadata];
     }
 
-    private function dub(MediaRun $run, string $source, string $directory, callable $cancelled, callable $progress, ?string $background, array $backgroundRanges): array
+    private function dub(MediaRun $run, string $source, string $directory, callable $cancelled, callable $progress, ?string $background, array $backgroundRanges, float $backgroundGain = 0.0): array
     {
         $settings = MediaSettings::normalize($run->settings);
         $pieces = [];
@@ -129,14 +132,12 @@ class MediaRenderer
         // last frame and any scene starting after it shows a held last frame instead.
         $videoEnd = $audioOnly ? null : $this->videoEnd($source, (float) $run->project->metadata['duration']);
         $sourceEnd = min((float) $run->project->metadata['duration'], $videoEnd ?? PHP_FLOAT_MAX);
-        foreach ($included as $lineIndex => $line) {
+        if ($settings['workflow'] !== 'movie') {
+            [$pieces, $translated, $cursor] = $this->dubbedTimeline($run, $included, $settings, $directory, $cancelled, $progress, $sourceEnd, $allAudioMuted);
+        }
+        foreach ($settings['workflow'] === 'movie' ? $included : [] as $lineIndex => $line) {
             if ($cancelled()) {
                 throw new MediaFailure('cancelled');
-            }
-            if ($settings['workflow'] !== 'movie' && $line['start'] - $cursor > 0.04) {
-                $gap = $line['start'] - $cursor;
-                $pieces[] = ['start' => $cursor, 'length' => $gap, 'duration' => $gap, 'voice' => null, 'muted' => $allAudioMuted];
-                $timeline += $gap;
             }
             if (MediaNarrationFit::enabled($settings) && ($line['audio_muted'] ?? false)) {
                 $duration = self::sceneDuration($line, $settings, 0);
@@ -153,20 +154,6 @@ class MediaRenderer
             $voice = $prepared['path'];
             $voiceLength = $prepared['duration'];
             $original = $line['end'] - $line['start'];
-            if ($settings['workflow'] !== 'movie') {
-                // Dubbing keeps the original picture and timing untouched: the voice starts with the
-                // original speech, may continue into the quiet gap before the next speech, and is sped
-                // up (pitch preserved) only when it would still overlap the next speech.
-                $window = max($original, min($included[$lineIndex + 1]['start'] ?? $sourceEnd, $sourceEnd) - $line['start']);
-                $pieces[] = ['start' => $line['start'], 'length' => $window, 'duration' => $window, 'voice' => $voice, 'voice_duration' => $prepared['raw_duration'], 'muted' => (bool) ($line['audio_muted'] ?? false)];
-                $spoken = min($window, max($original, $voiceLength));
-                $translated[] = [...$line, 'start' => $timeline, 'end' => $timeline + $spoken];
-                $timeline += $window;
-                $cursor = $line['start'] + $window;
-                $progress((int) floor(($lineIndex + 1) / count($included) * 50));
-
-                continue;
-            }
             $duration = self::sceneDuration($line, $settings, $voiceLength);
             $pieces[] = ['start' => $line['start'], 'length' => $original, 'duration' => $duration, 'voice' => $voice, 'voice_duration' => $prepared['raw_duration'], 'muted' => (bool) ($line['audio_muted'] ?? false)];
             $translated[] = [...$line, 'start' => $timeline, 'end' => $timeline + $duration];
@@ -203,9 +190,9 @@ class MediaRenderer
             }
             $filter = ($audioOnly ? '' : ($held
                 ? '[0:v]setpts=PTS-STARTPTS,fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,tpad=stop_mode=clone:stop_duration='.($piece['duration'] + 0.1).'[v];'
-                : '[0:v]setpts=(PTS-STARTPTS)*'.($piece['duration'] / $piece['length']).',fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,tpad=stop_mode=clone:stop_duration=0.1[v];')).'[1:a]'.($piece['voice'] ? app(MediaVoices::class)->sceneFilter($piece['voice_duration'], $piece['duration'], $settings) : $this->tempo(1)).',volume='.($piece['voice'] && ! ($piece['muted'] ?? false) ? $settings['voice_volume'] : 0).',aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration='.$piece['duration'].'[a1]';
+                : '[0:v]setpts=(PTS-STARTPTS)*'.($piece['duration'] / $piece['length']).',fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,tpad=stop_mode=clone:stop_duration=0.1[v];')).'[1:a]'.($piece['voice'] ? app(MediaVoices::class)->sceneFilter($piece['voice_duration'], $piece['voice_fit'] ?? $piece['duration'], $settings) : $this->tempo(1)).',volume='.($piece['voice'] && ! ($piece['muted'] ?? false) ? $settings['voice_volume'] : 0).',aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration='.$piece['duration'].'[a1]';
             if ($background) {
-                $filter .= ';[2:a]'.$this->tempo($piece['length'] / $piece['duration']).',volume='.(($piece['muted'] ?? false) ? 0 : $settings['background_volume']).',aresample=48000,aformat=channel_layouts=stereo,apad[bg]';
+                $filter .= ';[2:a]'.$this->tempo($piece['length'] / $piece['duration']).',volume='.(($piece['muted'] ?? false) ? 0 : $backgroundGain).',aresample=48000,aformat=channel_layouts=stereo,apad[bg]';
                 if ($settings['duck_background'] && $piece['voice']) {
                     $filter .= ';[a1]asplit=2[voice][side];[bg][side]sidechaincompress=threshold=0.03:ratio=4:attack=20:release=250[ducked];[voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.95:level=false[a]';
                 } else {
@@ -243,6 +230,101 @@ class MediaRenderer
         } catch (MediaFailure) {
             return $fallback;
         }
+    }
+
+    /**
+     * Existing Recap (dubbing): the original picture and timing never change and the narrator always
+     * speaks at the natural ZATLAN pace. Voices are placed by DubTimeline (using the quiet time around
+     * each speech); a line that still would not fit is rewritten shorter once and voiced again, and
+     * only a small remainder is sped up.
+     *
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: float}
+     */
+    private function dubbedTimeline(MediaRun $run, array $included, array $settings, string $directory, callable $cancelled, callable $progress, float $sourceEnd, bool $allAudioMuted): array
+    {
+        $voices = app(MediaVoices::class);
+        $language = $settings['narration_lang'] ?? 'my';
+        $prepare = function (array $line) use ($voices, $run, $settings, $directory, $cancelled): array {
+            if ($cancelled()) {
+                throw new MediaFailure('cancelled');
+            }
+
+            return $voices->prepareScene($voices->line($run->project, $line, $settings, $cancelled), $settings, $directory, $cancelled);
+        };
+        $prepared = [];
+        foreach ($included as $i => $line) {
+            $prepared[$i] = $prepare($line);
+            $progress((int) floor(($i + 1) / max(1, count($included)) * 40));
+        }
+        $items = fn (): array => array_map(fn (array $line, int $i): array => ['start' => (float) $line['start'], 'end' => (float) $line['end'], 'voice' => (float) $prepared[$i]['duration']], $included, array_keys($included));
+        $plan = DubTimeline::plan($items(), $sourceEnd);
+        $rewritten = 0;
+        $quickened = 0;
+        $sameSubtitles = in_array($settings['subtitle_lang'] ?? 'same', ['same', $language], true);
+        foreach ($plan as $i => $slot) {
+            if ($slot['rate'] <= DubTimeline::MAX_RATE || ($included[$i]['audio_muted'] ?? false) || trim((string) ($included[$i]['text'] ?? '')) === '') {
+                continue;
+            }
+            $room = (float) $slot['room'];
+            // Too long for the time the original allows: say it more concisely (up to two rewrites,
+            // the second a little shorter) instead of speeding the voice up, which changes its colour.
+            foreach ([0.95, 0.88] as $share) {
+                if ($prepared[$i]['duration'] <= $room * DubTimeline::MAX_RATE) {
+                    break;
+                }
+                $text = (string) $included[$i]['text'];
+                $seconds = max(0.5, $room * $share);
+                $units = max(1, SpokenText::syllables(SpokenText::prepare($text, $language)));
+                // This narrator's own pace on this line decides how many syllables fit.
+                $syllables = max(2, (int) floor(min($seconds * MediaVoices::pace(), $units * $seconds / max(0.1, (float) $prepared[$i]['duration']))));
+                try {
+                    $shorter = Cache::remember('dub-fit:'.hash('sha256', json_encode([$text, $syllables, $language, 'v2'], JSON_UNESCAPED_UNICODE)), now()->addDays(30),
+                        fn (): string => app(GeminiClient::class)->fitLine($text, $syllables, $seconds, $language));
+                } catch (MediaFailure $failure) {
+                    if ($failure->reason === 'cancelled') {
+                        throw $failure;
+                    }
+                    break;
+                }
+                if (SpokenText::syllables($shorter) >= SpokenText::syllables($text) && mb_strlen($shorter) >= mb_strlen($text)) {
+                    break;
+                }
+                $included[$i] = [...$included[$i], 'text' => $shorter, ...($sameSubtitles ? ['subtitle_text' => $shorter] : [])];
+                $prepared[$i] = $prepare($included[$i]);
+                $rewritten++;
+            }
+            // Still a little long: ask the narrator for a real faster take (same voice), not the computer.
+            if ($prepared[$i]['duration'] > $room * DubTimeline::MAX_RATE && VoiceDirection::engine($settings) === VoiceDirection::ENGINE) {
+                $faster = $prepare([...$included[$i], 'voice_pace_hint' => min(1.35, (float) $prepared[$i]['duration'] / $room * 1.02)]);
+                if ($faster['duration'] < $prepared[$i]['duration']) {
+                    $prepared[$i] = $faster;
+                    $quickened++;
+                }
+            }
+        }
+        $progress(48);
+        $plan = DubTimeline::plan($items(), $sourceEnd);
+        $rates = array_column($plan, 'rate');
+        Log::info('Dub timeline', ['run' => $run->id, 'lines' => count($plan), 'rewritten' => $rewritten, 'faster_takes' => $quickened,
+            'sped_up' => count(array_filter($rates, fn (float $rate): bool => $rate > 1.0)), 'max_rate' => $rates === [] ? 1.0 : max($rates)]);
+        $pieces = [];
+        $translated = [];
+        $cursor = 0.0;
+        foreach ($plan as $i => $slot) {
+            if ($slot['begin'] - $cursor > 0.04) {
+                $pieces[] = ['start' => $cursor, 'length' => $slot['begin'] - $cursor, 'duration' => $slot['begin'] - $cursor, 'voice' => null, 'muted' => $allAudioMuted];
+            }
+            $line = $included[$i];
+            $pieces[] = ['start' => $slot['begin'], 'length' => $slot['length'], 'duration' => $slot['length'], 'voice' => $prepared[$i]['path'],
+                'voice_duration' => $prepared[$i]['raw_duration'], 'voice_fit' => max(0.05, $slot['speak']), 'muted' => (bool) ($line['audio_muted'] ?? false)];
+            // Captions stay up while the voice speaks (at least as long as the original speech).
+            $shown = max($slot['speak'], min($slot['length'], (float) $line['end'] - $slot['begin']));
+            $translated[] = [...$line, 'start' => $slot['begin'], 'end' => $slot['begin'] + $shown];
+            $cursor = $slot['begin'] + $slot['length'];
+        }
+        $progress(50);
+
+        return [$pieces, $translated, $cursor];
     }
 
     public static function sceneDuration(array $line, array $settings, float $voiceDuration): float
