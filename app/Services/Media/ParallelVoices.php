@@ -5,6 +5,7 @@ namespace App\Services\Media;
 use App\Models\MediaProject;
 use App\Models\MediaRun;
 use App\Services\AiUsage;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Concurrency;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
@@ -31,7 +32,7 @@ class ParallelVoices
             $projectId = $project->id;
             $started = microtime(true);
             $voiced = 0;
-            foreach (Concurrency::driver(config('media.ai_parallel_driver'))->run($tasks) as $result) {
+            foreach (Concurrency::driver(config('media.ai_parallel_driver'))->run($tasks, (int) config('media.ai_parallel_timeout')) as $result) {
                 $voiced += (int) ($result['voiced'] ?? 0);
                 foreach ($result['meter'] ?? [] as $key => $entry) {
                     RunMeter::add((string) $key, (float) ($entry['seconds'] ?? 0), (int) ($entry['count'] ?? 0));
@@ -39,7 +40,8 @@ class ParallelVoices
             }
             Log::info('Parallel voices', ['project' => $projectId, 'run' => $runId, 'voiced' => $voiced, 'helpers' => $slots, 'seconds' => round(microtime(true) - $started, 1)]);
         } catch (Throwable $error) {
-            Log::warning('Parallel voices stopped', ['project' => $project->id, 'run' => $runId, 'error' => $error::class]);
+            Log::warning('Parallel voices stopped', ['project' => $project->id, 'run' => $runId, 'error' => $error::class,
+                'reason' => $error instanceof ProcessTimedOutException ? 'timeout' : 'helper_failed']);
         }
     }
 

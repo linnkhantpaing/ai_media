@@ -39,6 +39,11 @@ return [
     // Lines of one video voiced at once (helper processes, ~40 MB each). 1 = one line after another.
     'ai_parallel' => max(1, (int) env('MEDIA_AI_PARALLEL', 3)),
     'ai_parallel_driver' => env('MEDIA_AI_PARALLEL_DRIVER', 'process'),
+    // Seconds the voice helpers may run. Laravel stops a helper after 60 s unless told otherwise,
+    // which cut paced voicing off mid-line.
+    'ai_parallel_timeout' => max(60, (int) env('MEDIA_AI_PARALLEL_TIMEOUT', 1200)),
+    // Seconds one job waits for another to finish preparing the same voice scene before doing it itself.
+    'scene_lock_wait' => 60,
     // CPU threads one background separation may use. Raise it with the server's CPU count.
     'separation_threads' => max(1, (int) env('MEDIA_SEPARATION_THREADS', 2)),
     'node_binary' => env('MEDIA_NODE_BINARY'),
