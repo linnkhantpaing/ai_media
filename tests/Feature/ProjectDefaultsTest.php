@@ -213,4 +213,18 @@ class ProjectDefaultsTest extends TestCase
         $this->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'output' => 'mp3', 'audio_track' => 'narration', 'keep_background' => true], revision: 1))
             ->assertOk()->assertJsonPath('defaults.settings.keep_background', false);
     }
+
+    public function test_fast_background_can_be_the_default_only_while_the_owner_offers_it(): void
+    {
+        $this->actingAs($this->admin, 'admin');
+        $this->get('/admin/settings/defaults')->assertOk()->assertInertia(fn (Assert $page) => $page->where('fastBackground', false));
+        // Not offered: the choice counts as Clean, which needs the separation engine (not installed here).
+        $this->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'keep_background' => true, 'background_source' => 'fast']))->assertUnprocessable();
+        config(['media.fast_background' => true]);
+        $this->get('/admin/settings/defaults')->assertOk()->assertInertia(fn (Assert $page) => $page->where('fastBackground', true));
+        $this->putJson('/admin/settings/defaults', $this->draft(['mode' => 'dub', 'keep_background' => true, 'background_source' => 'fast']))
+            ->assertOk()->assertJsonPath('defaults.settings.background_source', 'fast');
+        $this->assertSame('fast', MediaSettings::defaults()['background_source']);
+        $this->putJson('/admin/settings/defaults', $this->draft(['background_source' => 'loud'], revision: 1))->assertUnprocessable();
+    }
 }

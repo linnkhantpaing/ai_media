@@ -248,6 +248,10 @@ class OperationsMonitor
             }
         }
 
+        // Only the queues of the active layout are shown, plus any other queue that still holds jobs.
+        $active = MediaQueues::split() ? [MediaQueues::INSPECT, MediaQueues::AI, ...MediaQueues::CPU] : [MediaQueues::INSPECT, MediaQueues::LEGACY];
+        $queues = array_filter($queues, fn (array $queue): bool => in_array($queue['name'], $active, true) || $queue['ready'] + $queue['delayed'] + $queue['reserved'] > 0);
+
         return ['queues' => array_values($queues), 'queueReported' => config('queue.default') === 'database'];
     }
 }

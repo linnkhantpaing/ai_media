@@ -8,6 +8,7 @@ use App\Models\MediaProject;
 use App\Services\AiUsage;
 use App\Services\CustomerAccounts;
 use App\Services\Media\MediaPreviews;
+use App\Services\Media\MediaQueues;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -25,7 +26,7 @@ class PrepareMediaPreview implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public string $previewId)
     {
-        $this->onQueue('media');
+        $this->onQueue(MediaQueues::ai());
     }
 
     /** A preview that waits on Google's limit keeps its place until the limit resets. */

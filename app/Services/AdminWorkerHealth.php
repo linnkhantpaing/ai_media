@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\MediaTask;
 use App\Models\MediaWorker;
 use App\Services\Media\AutomaticMediaWorker;
+use App\Services\Media\MediaQueues;
 use App\Services\Media\OperationsMonitor;
 use App\Services\Media\OperationsTelemetry;
 use Illuminate\Database\Eloquent\Builder;
@@ -85,7 +86,12 @@ class AdminWorkerHealth
         if ($filters['type'] !== '') {
             $processing = in_array($filters['type'], ['processing', 'mixed'], true);
             $preparation = in_array($filters['type'], ['preparation', 'mixed'], true);
-            $processing ? $query->whereJsonContains('queues', 'media') : $query->whereJsonDoesntContain('queues', 'media');
+            $makes = function (Builder $query): void {
+                foreach (MediaQueues::PROCESSING as $name) {
+                    $query->orWhereJsonContains('queues', $name);
+                }
+            };
+            $processing ? $query->where($makes) : $query->whereNot($makes);
             $preparation ? $query->whereJsonContains('queues', 'media-inspect') : $query->whereJsonDoesntContain('queues', 'media-inspect');
         }
         $total = (clone $query)->count();
@@ -143,7 +149,9 @@ class AdminWorkerHealth
         $worker->loadMissing('currentTask.project');
         $state = $this->state($worker);
         $queues = array_values(array_intersect($worker->queues ?? [], config('operations.queues')));
-        $type = count($queues) === 2 ? 'mixed' : (in_array('media', $queues, true) ? 'processing' : (in_array('media-inspect', $queues, true) ? 'preparation' : 'unknown'));
+        $makes = array_intersect($queues, MediaQueues::PROCESSING) !== [];
+        $prepares = in_array(MediaQueues::INSPECT, $queues, true);
+        $type = $makes && $prepares ? 'mixed' : ($makes ? 'processing' : ($prepares ? 'preparation' : 'unknown'));
         $job = $this->job($worker->currentTask);
         $end = $worker->stopped_at ?? (in_array($state, ['busy', 'idle'], true) ? now() : $worker->heartbeat_at);
 

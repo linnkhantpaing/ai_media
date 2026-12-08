@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Services\Media\MediaQueues;
 use App\Services\Media\RetentionCleanup;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -17,7 +18,7 @@ class RunMediaCleanup implements ShouldQueue
 
     public function __construct(public string $runId)
     {
-        $this->onQueue('media');
+        $this->onQueue(MediaQueues::ai());
     }
 
     public function failed(?\Throwable $exception): void

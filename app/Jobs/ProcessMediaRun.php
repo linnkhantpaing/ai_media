@@ -9,6 +9,7 @@ use App\Models\MediaRun;
 use App\Services\AiUsage;
 use App\Services\CustomerAccounts;
 use App\Services\Media\MediaPipeline;
+use App\Services\Media\MediaQueues;
 use App\Services\Media\OperationsTelemetry;
 use App\Services\Media\ProviderSettings;
 use App\Services\UsageLedger;
@@ -28,9 +29,17 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 1860;
 
+    /**
+     * "ai" or "cpu" in the split queue layout (see MediaQueues); null in the single layout, where
+     * this one job does every step as before. Jobs queued before an upgrade have no lane.
+     */
+    public ?string $lane = null;
+
     public function __construct(public string $runId)
     {
-        $this->onQueue('media');
+        $run = MediaRun::with('project')->find($runId);
+        $this->lane = MediaQueues::lane($run);
+        $this->onQueue(MediaQueues::queue($this->lane, $run));
     }
 
     public function retryUntil(): \DateTimeInterface
@@ -41,7 +50,8 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
 
     public function uniqueId(): string
     {
-        return $this->runId;
+        // Each lane holds its own lock, so the AI job can hand the run to the CPU queue before it ends.
+        return $this->lane ? $this->runId.':'.$this->lane : $this->runId;
     }
 
     public function handle(MediaPipeline $pipeline): void
@@ -90,6 +100,13 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                     $pipeline->analyze($run);
                 }
                 $run->refresh();
+                if ($run->phase === 'generate' && $this->lane === 'ai' && MediaQueues::rendersOnCpu($run)) {
+                    // Split layout: the AI worker voices the export, then the CPU worker separates and renders.
+                    $pipeline->prepareVoices($run);
+                    $this->handOff($run, $attempt);
+
+                    return;
+                }
                 if ($run->phase === 'generate') {
                     $pipeline->generate($run);
                 }
@@ -168,6 +185,28 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
                 $this->finish($run, 'failed', 'processing_failed');
             }
         });
+    }
+
+    /**
+     * Queues the CPU part of the run and frees this AI worker. The run waits in line ("queued") with
+     * its saved work; the attempt is not counted, as nothing failed.
+     */
+    private function handOff(MediaRun $run, int $attempt): void
+    {
+        $run->refresh();
+        $next = new self($run->id);
+        if ($next->lane !== 'cpu') {
+            // Should not happen (the voices were just recorded); finish here rather than lose the run.
+            app(MediaPipeline::class)->generate($run);
+
+            return;
+        }
+        $artifacts = $run->artifacts ?? [];
+        $artifacts['processing_attempts_'.$run->phase] = max(0, $attempt - 1);
+        $run->forceFill(['status' => 'queued', 'artifacts' => $artifacts, 'error_code' => null])->save();
+        MediaProject::whereKey($run->media_project_id)->where('active_run_id', $run->id)
+            ->where('status', '!=', 'cancel_requested')->update(['status' => 'queued', 'error_code' => null]);
+        dispatch($next);
     }
 
     public static function providerLimit(MediaFailure $failure): bool

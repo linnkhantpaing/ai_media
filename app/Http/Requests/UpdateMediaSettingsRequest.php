@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\MediaProject;
-use App\Services\Brand\OutroCard;
+use App\Services\Brand\OutroTemplates;
 use App\Services\Media\MediaBackground;
 use App\Services\Media\VoiceDirection;
 use App\Services\UsageLedger;
@@ -80,6 +80,7 @@ class UpdateMediaSettingsRequest extends FormRequest
             'settings.speech_rate' => ['sometimes', 'numeric', 'between:0.5,2'],
             'settings.voice_volume' => ['sometimes', 'numeric', 'between:0,2'],
             'settings.keep_background' => ['sometimes', 'boolean'],
+            'settings.background_source' => ['sometimes', Rule::in(['clean', 'fast'])],
             'settings.burn_subtitles' => ['sometimes', 'boolean'],
             'settings.duck_background' => ['sometimes', 'boolean'],
             'settings.audio_track' => ['sometimes', Rule::in(['mix', 'narration'])],
@@ -96,7 +97,7 @@ class UpdateMediaSettingsRequest extends FormRequest
             'settings.brand_size' => ['sometimes', Rule::in(MediaSettings::BRAND_SIZES)],
             'settings.brand_opacity' => ['sometimes', 'numeric', 'between:0.1,1'],
             'settings.brand_outro' => ['sometimes', 'boolean'],
-            ...\App\Services\Brand\OutroTemplates::rules('settings.brand_outro_design'),
+            ...OutroTemplates::rules('settings.brand_outro_design'),
             'settings.music_track' => ['sometimes', 'nullable', 'regex:/^[0-9]{0,10}$/'],
             'settings.music_volume' => ['sometimes', 'numeric', 'between:0,1'],
             'settings.music_duck' => ['sometimes', 'boolean'],
@@ -141,7 +142,7 @@ class UpdateMediaSettingsRequest extends FormRequest
             if (($settings['cover_mode'] ?? '') === 'manual' && ((float) ($settings['cover_top'] ?? 0) + (float) ($settings['cover_height'] ?? 0)) > 1) {
                 $validator->errors()->add('settings.cover_height', 'The cover area must stay inside the video frame.');
             }
-            if (($settings['mode'] ?? '') === 'dub' && ($settings['keep_background'] ?? false) && ! (in_array($settings['output'] ?? '', ['mp3', 'wav'], true) && ($settings['audio_track'] ?? 'mix') === 'narration') && ! app(MediaBackground::class)->available()) {
+            if (($settings['mode'] ?? '') === 'dub' && ($settings['keep_background'] ?? false) && ! (in_array($settings['output'] ?? '', ['mp3', 'wav'], true) && ($settings['audio_track'] ?? 'mix') === 'narration') && ! MediaSettings::fastBackground($settings) && ! app(MediaBackground::class)->available()) {
                 $validator->errors()->add('settings.keep_background', 'Background audio separation is not available in this workspace.');
             }
         }];

@@ -8,6 +8,7 @@ use App\Models\MediaRun;
 use App\Models\MediaTask;
 use App\Services\Brand\PostKits;
 use App\Services\UsageLedger;
+use App\Support\MediaSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -185,16 +186,7 @@ class MediaPipeline
 
             return;
         }
-        $keys = $run->settings['output'] === 'srt' ? ['subtitles', 'verify', 'store'] : ($run->settings['mode'] === 'dub' ? ['voice', 'subtitles', 'render', 'verify', 'store'] : ['subtitles', 'render', 'verify', 'store']);
-        if ($run->settings['mode'] === 'dub' && $run->settings['output'] !== 'srt' && $run->settings['keep_background'] && ! (in_array($run->settings['output'], ['mp3', 'wav'], true) && ($run->settings['audio_track'] ?? 'mix') === 'narration')) {
-            array_unshift($keys, 'separate');
-        }
-        $existing = $run->stages ?? [];
-        $stages = [];
-        foreach ($keys as $key) {
-            $stages[$key] = $existing[$key] ?? 'waiting';
-        }
-        $run->forceFill(['stages' => $stages, 'stage' => 'queued', 'progress' => 0, 'artifacts' => [...($run->artifacts ?? []), 'stage_progress' => 0]])->save();
+        $this->generateStages($run, MediaQueues::voicesReady($run));
         $result = $this->renderer->render(
             $run, $this->directory($run),
             fn (string $stage, bool $done = false, int $percent = 0) => $this->stage($run, $stage, $done, $percent),
@@ -234,6 +226,45 @@ class MediaPipeline
             app(UsageLedger::class)->settle($current);
         });
         $this->afterExport($run);
+    }
+
+    /**
+     * The export's stage list. A run continuing on the CPU worker after its voices were prepared
+     * keeps the progress it already shows.
+     */
+    private function generateStages(MediaRun $run, bool $continuing): void
+    {
+        $keys = $run->settings['output'] === 'srt' ? ['subtitles', 'verify', 'store'] : ($run->settings['mode'] === 'dub' ? ['voice', 'subtitles', 'render', 'verify', 'store'] : ['subtitles', 'render', 'verify', 'store']);
+        if ($run->settings['mode'] === 'dub' && $run->settings['output'] !== 'srt' && $run->settings['keep_background'] && ! MediaSettings::fastBackground($run->settings) && ! (in_array($run->settings['output'], ['mp3', 'wav'], true) && ($run->settings['audio_track'] ?? 'mix') === 'narration')) {
+            array_unshift($keys, 'separate');
+        }
+        $existing = $run->stages ?? [];
+        $stages = [];
+        foreach ($keys as $key) {
+            $stages[$key] = $existing[$key] ?? 'waiting';
+        }
+        $run->forceFill(['stages' => $stages, 'stage' => $continuing ? $run->stage : 'queued', 'progress' => $continuing ? $run->progress : 0,
+            'artifacts' => [...($run->artifacts ?? []), 'stage_progress' => $continuing ? ($run->artifacts['stage_progress'] ?? 0) : 0]])->save();
+    }
+
+    /**
+     * Split queue layout, on an AI worker: voices every line of the export (the Gemini part of the
+     * voice stage) and records that they are ready, so the CPU worker only separates and encodes.
+     * The background separation starts alongside when it can (see EarlySeparation).
+     */
+    public function prepareVoices(MediaRun $run): void
+    {
+        $this->check($run);
+        if (! MediaQueues::needsVoices($run) || MediaQueues::voicesReady($run)) {
+            return;
+        }
+        $this->generateStages($run, false);
+        app(EarlySeparation::class)->start($run, true);
+        $this->stage($run, 'voice');
+        $this->renderer->prepareVoices($run, $this->directory($run), fn () => $this->cancelled($run), fn (int $percent) => $this->stage($run, 'voice', false, $percent));
+        $this->check($run);
+        $run->refresh();
+        $run->forceFill(['artifacts' => [...($run->artifacts ?? []), 'voices_ready' => MediaQueues::voiceSignature($run)]])->save();
     }
 
     /** Shorts export: every included clip becomes its own MP4 with a poster; the first clip is the project video. */
