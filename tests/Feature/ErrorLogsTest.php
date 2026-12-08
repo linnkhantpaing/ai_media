@@ -78,6 +78,7 @@ class ErrorLogsTest extends TestCase
         $this->assertSame(2, $json['pagination']['total']);
         $this->assertSame(['warning', 'error'], array_reverse(array_column($json['entries'], 'level')));
         $this->assertSame('ffmpeg', $json['entries'][1]['refs']['tool']);
+        $this->assertSame('Invalid data found', $json['entries'][1]['reason'], 'The cause shows in the list without opening the entry.');
 
         $this->getJson('/admin/operations/logs?level=warnings')->assertOk()->assertJsonPath('pagination.total', 1);
         $this->getJson('/admin/operations/logs?level=all')->assertOk()->assertJsonPath('pagination.total', 5);

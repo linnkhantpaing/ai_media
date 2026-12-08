@@ -9,6 +9,7 @@ export type LogEntry = {
     level: LogLevel;
     channel: string | null;
     message: string;
+    reason?: string | null;
     context: string | null;
     trace: string | null;
     refs: Record<string, string>;

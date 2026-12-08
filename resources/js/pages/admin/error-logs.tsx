@@ -7,7 +7,7 @@ import {useDisplayDate} from '@/lib/platform-display';
 import {useToast} from '@/lib/toast';
 import {useErrorLogText} from '@/lib/error-logs-i18n';
 import type {LogEntry,LogLevel,LogLevelFilter,LogPage} from '@/types/error-logs';
-import '../../../css/revenue.css';
+import '../../../css/worker-health.css';
 import '../../../css/error-logs.css';
 
 const levelIcon:Record<LogLevel,IconName>={emergency:'circle-x',alert:'circle-x',critical:'circle-x',error:'circle-x',warning:'alert',notice:'info',info:'info',debug:'info'};
@@ -45,15 +45,15 @@ export default function ErrorLogs({initial,endpoint}:{initial:LogPage;endpoint:s
  }
  const source=data.source,summary=data.summary,page=data.pagination;
 
- return <AppLayout area="admin" frame="preferences" adminPage="errorLogs" breadcrumbLabel={t('title')}><Head title={t('title')}/><section className="rv-page el-page">
-  <header className="rv-page-heading"><div className="rv-title"><span className="rv-title-icon"><StudioIcon name="file"/></span><div><h1>{t('title')}</h1><p>{t('subtitle')}</p></div></div>
-   <div className="rv-heading-actions"><button type="button" className={'media-button el-live'+(live?' is-on':'')} aria-pressed={live} onClick={()=>setLive(value=>!value)}><i/>{t('auto')}</button><button type="button" className="media-button primary" disabled={busy} onClick={()=>void load()}><StudioIcon name="refresh" className={busy?'accounts-refresh-spin':''}/>{t('refresh')}</button></div></header>
+ return <AppLayout area="admin" frame="preferences" adminPage="errorLogs" breadcrumbLabel={t('title')}><Head title={t('title')}/><section className="wh-page el-page">
+  <header className="wh-page-header"><div className="wh-heading"><span className="wh-title-icon"><StudioIcon name="file"/></span><div><h1>{t('title')}</h1><p>{t('subtitle')}</p></div></div>
+   <div className="wh-header-actions"><button type="button" className={'media-button el-live'+(live?' is-on':'')} aria-pressed={live} onClick={()=>setLive(value=>!value)}><i/>{t('auto')}</button><button type="button" className="media-button primary" disabled={busy} onClick={()=>void load()}><StudioIcon name={busy?'loader':'refresh'}/>{t('refresh')}</button></div></header>
 
-  <div className="el-stats">
-   <button type="button" className={'el-stat is-bad'+(summary.errors?' has-value':'')} onClick={()=>change({level:'errors',q:''})}><span><StudioIcon name="circle-x"/></span><div><small>{t('errors24')}</small><strong>{summary.errors}</strong></div></button>
-   <button type="button" className={'el-stat is-warn'+(summary.warnings?' has-value':'')} onClick={()=>change({level:'warnings',q:''})}><span><StudioIcon name="alert"/></span><div><small>{t('warnings24')}</small><strong>{summary.warnings}</strong></div></button>
-   <div className="el-stat is-info"><span><StudioIcon name="clock"/></span><div><small>{t('lastError')}</small><strong title={summary.last_error?displayDate(summary.last_error,true):undefined}>{summary.last_error?ago(summary.last_error):t('none')}</strong></div></div>
-   <div className="el-stat is-info"><span><StudioIcon name="database"/></span><div><small>{t('logFile')}</small><strong>{source?size(source.bytes):'—'}</strong><em>{source?.path}</em></div></div>
+  <div className="wh-summary">
+   <button type="button" className="wh-stat tone-error el-stat-button" onClick={()=>change({level:'errors',q:''})}><span className="wh-stat-icon"><StudioIcon name="circle-x"/></span><div><small>{t('errors24')}</small><strong>{summary.errors}</strong><p>{t('errorsHint')}</p></div></button>
+   <button type="button" className="wh-stat tone-warning el-stat-button" onClick={()=>change({level:'warnings',q:''})}><span className="wh-stat-icon"><StudioIcon name="alert"/></span><div><small>{t('warnings24')}</small><strong>{summary.warnings}</strong><p>{t('warningsHint')}</p></div></button>
+   <article className="wh-stat tone-info"><span className="wh-stat-icon"><StudioIcon name="clock"/></span><div><small>{t('lastError')}</small><strong>{summary.last_error?ago(summary.last_error):t('none')}</strong><p>{summary.last_error?displayDate(summary.last_error,true):t('noErrorHint')}</p></div></article>
+   <article className="wh-stat"><span className="wh-stat-icon"><StudioIcon name="database"/></span><div><small>{t('logFile')}</small><strong>{source?size(source.bytes):'—'}</strong><p className="el-stat-path" title={source?.path}>{source?.path??'—'}</p></div></article>
   </div>
 
   {summary.top.length>0&&<section className="el-top"><h2><StudioIcon name="activity"/>{t('top')}</h2><ul>{summary.top.map(group=><li key={group.message+group.level} className={'is-'+(group.level==='error'?'bad':'warn')}>
@@ -75,7 +75,7 @@ export default function ErrorLogs({initial,endpoint}:{initial:LogPage;endpoint:s
       <time title={entry.time?displayDate(entry.time,true):undefined}>{entry.time?ago(entry.time):''}</time>
       {hasMore&&<StudioIcon name="chevron" className="el-chevron"/>}
      </button>
-     {Object.keys(entry.refs).length>0&&<div className="el-refs">{Object.entries(entry.refs).map(([key,value])=>['run','project','preview'].includes(key)?<button type="button" key={key} title={t('traceJob')} onClick={()=>{setSearch(value);change({level:'all',q:value});}}><b>{t(key)}</b>{value.length>13?value.slice(0,8)+'…':value}<StudioIcon name="filter"/></button>:<span key={key}><b>{t(key)}</b>{value}</span>)}</div>}
+     {(entry.reason||Object.keys(entry.refs).length>0)&&<div className="el-refs">{entry.reason&&<span className="el-reason" title={entry.reason}>{entry.reason}</span>}{Object.entries(entry.refs).map(([key,value])=>['run','project','preview'].includes(key)?<button type="button" key={key} title={t('traceJob')} onClick={()=>{setSearch(value);change({level:'all',q:value});}}><b>{t(key)}</b>{value.length>13?value.slice(0,8)+'…':value}<StudioIcon name="filter"/></button>:<span key={key}><b>{t(key)}</b>{value}</span>)}</div>}
      {expanded&&<div className="el-detail">
       <p className="el-time">{entry.time?displayDate(entry.time,true):''}{entry.channel?' · '+entry.channel:''}</p>
       <pre className="el-full">{entry.message}</pre>

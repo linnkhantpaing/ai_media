@@ -6,23 +6,16 @@
 .el-live.is-on i{background:var(--success);box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 25%,transparent);animation:el-pulse 1.6s ease-in-out infinite}
 @keyframes el-pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--success) 0%,transparent)}}
 
-/* Summary */
-.el-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.el-stat{--el-tone:var(--el-info);display:flex;align-items:center;gap:12px;min-width:0;padding:13px 15px;border:0;border-radius:14px;text-align:left;color:inherit;font:inherit;background:linear-gradient(130deg,var(--surface-elevated),var(--surface));box-shadow:var(--shadow)}
-button.el-stat{cursor:pointer;transition:transform .15s}
-button.el-stat:hover{transform:translateY(-1px)}
-.el-stat.is-bad{--el-tone:var(--el-bad)}
-.el-stat.is-warn{--el-tone:var(--el-warn)}
-.el-stat>span{display:grid;place-items:center;flex-shrink:0;width:38px;height:38px;border-radius:11px;color:var(--el-tone);background:color-mix(in srgb,var(--el-tone) 13%,transparent)}
-.el-stat>span svg{width:18px;height:18px}
-.el-stat>div{display:grid;gap:2px;min-width:0}
-.el-stat small{font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}
-.el-stat strong{font-size:19px;line-height:1.2;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.el-stat.has-value strong{color:var(--el-tone)}
-.el-stat em{font-style:normal;font-size:9.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Summary: Worker Health cards (wh-stat); two of them are buttons that filter the list */
+.wh-stat.tone-error{--wh-color:var(--error)}
+.el-stat-button{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.el-stat-button:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.el-stat-button:focus-visible{outline:0;box-shadow:0 0 0 3px var(--focus)}
+.wh-stat strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.el-stat-path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Repeating problems */
-.el-top{padding:13px 16px;border-radius:14px;background:linear-gradient(130deg,var(--surface-elevated),var(--surface));box-shadow:var(--shadow)}
+.el-top{padding:14px 17px;border:1px solid var(--border);border-radius:14px;background:linear-gradient(120deg,var(--surface-elevated),var(--surface))}
 .el-top h2{display:flex;align-items:center;gap:8px;margin:0 0 9px;font-size:12px;color:var(--text)}
 .el-top h2 svg{width:15px;height:15px;color:var(--primary)}
 .el-top ul{display:grid;gap:6px;margin:0;padding:0;list-style:none}
@@ -35,9 +28,9 @@ button.el-stat:hover{transform:translateY(-1px)}
 .el-link svg{width:11px;height:11px}
 
 /* Panel + toolbar */
-.el-panel{display:grid;border-radius:14px;background:linear-gradient(130deg,var(--surface-elevated),var(--surface));box-shadow:var(--shadow);overflow:hidden;transition:opacity .2s}
+.el-panel{display:grid;border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden;transition:opacity .2s}
 .el-panel[aria-busy=true]{opacity:.7}
-.el-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border)}
+.el-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 17px;border-bottom:1px solid var(--border);background:linear-gradient(120deg,var(--surface-elevated),var(--surface))}
 .el-search{display:flex;align-items:center;gap:8px;flex:1 1 260px;min-width:0;padding:0 6px 0 14px;height:38px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border)}
 .el-search>svg{width:15px;height:15px;flex-shrink:0;color:var(--text-muted)}
 .el-search input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--text);font:inherit;font-size:12px}
@@ -93,12 +86,7 @@ button.el-stat:hover{transform:translateY(-1px)}
 .el-foot{display:flex;align-items:center;gap:7px;margin:0;font-size:10.5px;color:var(--text-muted)}
 .el-foot svg{width:13px;height:13px;flex-shrink:0}
 
-@media (max-width:980px){.el-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){
- .el-stats{gap:9px}
- .el-stat{padding:11px 12px;gap:9px}
- .el-stat>span{width:32px;height:32px}
- .el-stat strong{font-size:16px}
  .el-toolbar{padding:12px}
  .el-select,.el-search{flex:1 1 100%}
  .el-levels{width:100%;overflow-x:auto}
@@ -114,3 +102,4 @@ button.el-stat:hover{transform:translateY(-1px)}
  .el-top li>small{grid-column:2}
  .el-top .el-link{grid-column:1/-1;justify-self:start}
 }
+.el-refs>.el-reason{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--el-tone);background:color-mix(in srgb,var(--el-tone) 10%,transparent)}
