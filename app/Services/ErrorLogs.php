@@ -238,6 +238,16 @@ class ErrorLogs
                 $time = null;
             }
         }
+        // Why it failed, in one line (e.g. "Media run failed" → "LockTimeoutException · …"), so the
+        // list shows the cause without opening the entry.
+        $reason = [];
+        foreach (['exception', 'error', 'message', 'reason'] as $key) {
+            $value = is_array($context) ? ($context[$key] ?? null) : null;
+            if (! is_string($value) || trim($value) === '' || str_starts_with($value, '[object]')) {
+                continue;
+            }
+            $reason[] = str_contains($value, '\\') && preg_match('/^[A-Za-z_][\w\\\\]*$/', $value) ? class_basename($value) : $value;
+        }
         $json = $context !== null ? json_encode($context, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null;
 
         return [
@@ -246,6 +256,7 @@ class ErrorLogs
             'level' => $entry['level'],
             'channel' => $entry['channel'],
             'message' => self::redact(mb_substr((string) $entry['message'], 0, 1000)),
+            'reason' => $reason !== [] ? self::redact(mb_substr(implode(' · ', array_unique($reason)), 0, 300)) : null,
             'context' => $json !== null && $json !== false ? self::redact(mb_substr($json, 0, 20000)) : null,
             'trace' => $entry['trace'] ? self::redact(mb_substr($entry['trace'], 0, 20000)) : null,
             'refs' => array_map(fn (string $value): string => self::redact(mb_substr($value, 0, 120)), $refs),
