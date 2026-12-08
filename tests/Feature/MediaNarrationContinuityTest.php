@@ -10,7 +10,9 @@ use App\Services\Media\MediaRenderer;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\MediaVoices;
 use App\Support\MediaSettings;
+use Illuminate\Cache\Lock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -150,6 +152,48 @@ class MediaNarrationContinuityTest extends TestCase
         $this->assertSame($prepared['path'], $cached['path']);
         $this->assertEqualsWithDelta($prepared['duration'] / 2, $cached['duration'], 0.001);
         Http::assertNothingSent();
+    }
+
+    public function test_a_scene_is_still_prepared_when_a_stopped_helper_left_its_lock_behind(): void
+    {
+        $path = Storage::disk('local')->path('held.wav');
+        app(MediaRuntime::class)->execute('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1:sample_rate=48000', $path]);
+        $directory = Storage::disk('local')->path('held');
+        mkdir($directory);
+        // A helper that was stopped part-way keeps every scene lock it held until it expires.
+        config(['media.scene_lock_wait' => 1, 'cache.default' => 'array']);
+        $held = new class extends Lock
+        {
+            public function __construct() {}
+
+            public function acquire(): bool
+            {
+                return false;
+            }
+
+            public function release(): bool
+            {
+                return true;
+            }
+
+            public function forceRelease(): void {}
+
+            protected function getCurrentOwner(): string
+            {
+                return 'stopped-helper';
+            }
+        };
+        Cache::shouldReceive('lock')->andReturn($held);
+
+        $prepared = app(MediaVoices::class)->prepareScene(['path' => $path], MediaSettings::normalize([]), $directory, fn (): bool => false);
+        $this->assertFileExists($prepared['path']);
+        $this->assertEqualsWithDelta(1.0, $prepared['raw_duration'], 0.05);
+        $this->assertSame([basename($prepared['path'])], array_values(array_diff(scandir($directory), ['.', '..'])), 'No temporary file is left behind.');
+    }
+
+    public function test_voice_helpers_get_a_time_limit_longer_than_laravels_60_second_default(): void
+    {
+        $this->assertGreaterThanOrEqual(600, (int) config('media.ai_parallel_timeout'));
     }
 
     public function test_silent_provider_audio_fails_clearly_instead_of_exporting_a_silent_scene(): void

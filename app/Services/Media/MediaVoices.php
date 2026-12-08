@@ -4,6 +4,7 @@ namespace App\Services\Media;
 
 use App\Exceptions\MediaFailure;
 use App\Models\MediaProject;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -63,7 +64,7 @@ class MediaVoices
             // Two jobs (or two voice helpers) can prepare the same scene at once, e.g. a cancelled run
             // still stopping while the next one starts. One makes it while the other waits; each uses
             // its own temporary files, so neither can cut the other's file short.
-            Cache::lock('media-scene:'.$signature, 300)->block(120, function () use ($file, $voice, $polish, $units, $target, $signature, $directory, $cancelled): void {
+            $make = function () use ($file, $voice, $polish, $units, $target, $signature, $directory, $cancelled): void {
                 if (is_file($file)) {
                     return;
                 }
@@ -100,7 +101,14 @@ class MediaVoices
                         }
                     }
                 }
-            });
+            };
+            try {
+                Cache::lock('media-scene:'.$signature, 180)->block((int) config('media.scene_lock_wait', 60), $make);
+            } catch (LockTimeoutException) {
+                // The holder was stopped part-way (its lock outlives it). Own temporary files and a
+                // final rename keep this safe without the lock, so the run never fails on the wait.
+                $make();
+            }
         }
         $duration = (float) ($this->runtime->probe($file)['format']['duration'] ?? 0);
         if ($duration <= 0.02) {
