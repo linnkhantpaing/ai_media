@@ -169,7 +169,8 @@ class AdminJobMonitor
                 'reserved_videos' => $record?->reserved_videos ?? 0, 'status' => $record?->status,
                 'period_start' => $record?->period_start?->toIso8601String(), 'period_end' => $record?->period_end?->toIso8601String(),
                 'ledger_url' => route('admin.usage.index', ['q' => $user->email], absolute: false)],
-            'customer_url' => route('admin.users.index', ['q' => $user->email], absolute: false)];
+            'customer_url' => route('admin.users.index', ['q' => $user->email], absolute: false),
+            'logs_url' => route('admin.logs.index', ['q' => $task->media_run_id ?: $task->media_project_id], absolute: false)];
     }
 
     public function filePath(MediaTask $task, string $kind): ?string

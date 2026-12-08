@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AiCostController;
 use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\AuthenticatedSessionController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\ErrorLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\JobMonitorController;
 use App\Http\Controllers\Admin\MediaLibraryController;
@@ -147,6 +148,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::put('/settings/defaults', [ProjectDefaultsController::class, 'save'])->middleware('throttle:provider-settings')->name('settings.defaults.save');
         Route::get('/operations/workers', [JobMonitorController::class, 'workers'])->name('jobs.workers');
         Route::get('/operations/workers/{mediaWorker}', [JobMonitorController::class, 'worker'])->whereUuid('mediaWorker')->name('jobs.worker');
+        Route::get('/operations/logs', [ErrorLogController::class, 'index'])->middleware('throttle:60,1')->name('logs.index');
         Route::get('/operations/schedules', [ScheduledTaskController::class, 'index'])->name('schedules.index');
         Route::get('/operations/schedules/{task}/history', [ScheduledTaskController::class, 'history'])->where('task', '[a-z_]+')->middleware('throttle:60,1')->name('schedules.history');
         Route::post('/operations/schedules/{task}/run', [ScheduledTaskController::class, 'run'])->where('task', '[a-z_]+')->middleware('throttle:20,1')->name('schedules.run');

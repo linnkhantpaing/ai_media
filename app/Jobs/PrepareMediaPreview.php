@@ -12,6 +12,7 @@ use App\Services\Media\MediaQueues;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class PrepareMediaPreview implements ShouldBeUnique, ShouldQueue
@@ -42,10 +43,22 @@ class PrepareMediaPreview implements ShouldBeUnique, ShouldQueue
 
     public function handle(MediaPreviews $service): void
     {
+        // Log lines written while this preview is made carry its id (see admin Error Logs).
+        Log::withContext(['preview' => $this->previewId]);
+        try {
+            $this->process($service);
+        } finally {
+            Log::withoutContext();
+        }
+    }
+
+    private function process(MediaPreviews $service): void
+    {
         $preview = MediaPreview::find($this->previewId);
         if (! $preview || in_array($preview->status, ['completed', 'cancelled'], true)) {
             return;
         }
+        Log::withContext(['project' => $preview->media_project_id]);
         $project = MediaProject::find($preview->media_project_id);
         app(AiUsage::class)->begin($project, null, 'preview');
         if (! $project || ! app(CustomerAccounts::class)->canProcess($project->user_id)) {
