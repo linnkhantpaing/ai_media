@@ -46,25 +46,29 @@ class EarlySeparation
     }
 
     /** Only Translate and Existing Recap: they separate the whole source, which the script cannot change. */
-    public function eligible(MediaRun $run, MediaProject $project): bool
+    public function eligible(MediaRun $run, MediaProject $project, bool $atGenerate = false): bool
     {
-        if (! config('media.early_separation') || $run->status !== 'awaiting_review') {
+        if (! config('media.early_separation') || (! $atGenerate && $run->status !== 'awaiting_review')) {
             return false;
         }
         $settings = MediaSettings::normalize($run->settings ?? []);
 
         return ! in_array($settings['workflow'], ['movie', 'shorts', 'subtitles'], true)
-            && $settings['mode'] === 'dub' && $settings['output'] !== 'srt' && $settings['keep_background']
+            && $settings['mode'] === 'dub' && $settings['output'] !== 'srt' && $settings['keep_background'] && ! MediaSettings::fastBackground($settings)
             && (float) ($project->metadata['duration'] ?? 0) > 0
             && app(MediaBackground::class)->available();
     }
 
-    /** Called when analysis is done. Never throws: Generate separates as before when this cannot start. */
-    public function start(MediaRun $run): void
+    /**
+     * Called when analysis is done, and (split queue layout) when an AI worker starts voicing an
+     * export, so separation runs while the voices are made. Never throws: Generate separates as
+     * before when this cannot start.
+     */
+    public function start(MediaRun $run, bool $atGenerate = false): void
     {
         try {
             $project = $run->project;
-            if (! $project || ! $this->eligible($run, $project)) {
+            if (! $project || ! $this->eligible($run, $project, $atGenerate)) {
                 return;
             }
             $current = self::status($project->id);

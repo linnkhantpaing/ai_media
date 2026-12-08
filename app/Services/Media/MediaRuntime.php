@@ -165,6 +165,7 @@ class MediaRuntime
             'mediaReady' => $this->available(),
             'aiReady' => app(ProviderSettings::class)->ready(),
             'backgroundSeparation' => app(MediaBackground::class)->available(),
+            'fastBackground' => (bool) config('media.fast_background'),
             'voices' => config('media.voices'),
             'youtubeReady' => app(YouTubeDownloader::class)->available(),
             'youtubeImport' => (bool) config('media.youtube_import'),

@@ -18,6 +18,15 @@ class WorkMediaQueue extends Command
 
     protected $description = 'Run the media queue with an independent, durable worker heartbeat';
 
+    /** Set when Supervisor (SIGTERM) or the console (Ctrl+C) asks the worker to stop. */
+    protected bool $stopping = false;
+
+    /** Ends the worker cleanly: the running child gets a short grace period, then the worker marks itself stopped. */
+    public function requestStop(): void
+    {
+        $this->stopping = true;
+    }
+
     /** Queues this worker takes: --queues, else the server's MEDIA_WORKER_QUEUES; unknown names are ignored. */
     private function queues(): array
     {
@@ -79,8 +88,15 @@ class WorkMediaQueue extends Command
         $exitCode = self::SUCCESS;
         $process = null;
         $this->info('Media worker registered; heartbeat reporting enabled.');
+        // Without this, a Supervisor restart ends the process before `finally` runs and leaves the worker row "online".
+        if (\defined('SIGTERM')) {
+            $this->trap([SIGTERM, SIGINT, SIGQUIT], fn () => $this->requestStop());
+        }
         try {
             do {
+                if ($this->stopping) {
+                    return $exitCode;
+                }
                 $policy = app(AutomaticMediaWorker::class)->policy();
                 if ($automatic && (! $policy['enabled'] || (! app(AutomaticMediaWorker::class)->pending() && now()->timestamp - $lastWorkAt >= $policy['idleSeconds']))) {
                     return self::SUCCESS;
@@ -91,7 +107,15 @@ class WorkMediaQueue extends Command
                         $this->output->write($buffer);
                     });
                     $next = 0;
+                    $stopBy = null;
                     while ($process->isRunning()) {
+                        if ($this->stopping) {
+                            $stopBy ??= microtime(true) + (float) config('operations.worker_stop_grace');
+                            if (microtime(true) >= $stopBy) {
+                                $process->stop(5);
+                                break;
+                            }
+                        }
                         $process->checkTimeout();
                         if ($automatic && app(AutomaticMediaWorker::class)->pending()) {
                             $lastWorkAt = now()->timestamp;
@@ -102,7 +126,10 @@ class WorkMediaQueue extends Command
                         }
                         usleep(250000);
                     }
-                    $exitCode = $process->getExitCode() ?? self::FAILURE;
+                    $exitCode = $this->stopping ? self::SUCCESS : ($process->getExitCode() ?? self::FAILURE);
+                    if ($this->stopping) {
+                        return $exitCode;
+                    }
                     if ($automatic && app(AutomaticMediaWorker::class)->pending()) {
                         $lastWorkAt = now()->timestamp;
                     }

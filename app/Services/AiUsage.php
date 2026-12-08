@@ -45,6 +45,17 @@ class AiUsage
         $this->context = ['user_id' => $project?->user_id ?? $userId, 'media_project_id' => $project?->id, 'media_run_id' => $run?->id, 'context' => mb_substr($context, 0, 20)];
     }
 
+    /** The current context, so a helper process (parallel voices) records its usage to the same video. */
+    public function snapshot(): array
+    {
+        return $this->context;
+    }
+
+    public function resume(array $context): void
+    {
+        $this->context = [...$this->context, ...array_intersect_key($context, $this->context)];
+    }
+
     public function reset(): void
     {
         $this->context = ['user_id' => null, 'media_project_id' => null, 'media_run_id' => null, 'context' => 'other'];

@@ -77,7 +77,11 @@ Object.assign(words, {
  'Background music and effects will be mixed into your video and audio export.':['ဗီဒီယိုနှင့် အသံထွက်ဖိုင်တွင် နောက်ခံတီးလုံးနှင့် SFX ပါဝင်ပါမည်။','วิดีโอและไฟล์เสียงจะมีดนตรีและเอฟเฟกต์พื้นหลัง'],
  'Narration only. Enable background music or select the background mix to include music and effects.':['ယခု ဇာတ်ကြောင်းအသံသာ ထုတ်ပါမည်။ တီးလုံးနှင့် SFX ပါဝင်ရန် နောက်ခံအသံကို ဖွင့်ပါ သို့မဟုတ် အသံရောစပ်မှုကို ရွေးပါ။','ขณะนี้ส่งออกเฉพาะเสียงบรรยาย เปิดเสียงพื้นหลังหรือเลือกเสียงผสมเพื่อรวมดนตรีและเอฟเฟกต์'],
  'Narration automatically fits each scene to avoid silent gaps. Speed may be adjusted during export.':['အသံပြတ်မနေစေရန် ဇာတ်ဝင်ခန်းအချိန်နှင့် အလိုအလျောက်ချိန်ညှိပါမည်။ ထုတ်ယူချိန်၌ ပြောနှုန်း ပြန်ညှိနိုင်ပါသည်။','ปรับความยาวเสียงให้พอดีกับแต่ละฉากอัตโนมัติเพื่อลดช่วงเงียบ ความเร็วอาจถูกปรับขณะส่งออก'],
- 'Original dialogue is separated before mixing. Music/SFX quality depends on the source separation.':['မူရင်းစကားပြောသံကို ခွဲထုတ်ပြီးမှ နောက်ခံအသံနှင့် ရောစပ်ပါသည်။ တီးလုံးနှင့် SFX အရည်အသွေးသည် မူရင်းအသံ ခွဲထုတ်မှုအပေါ် မူတည်ပါသည်။','แยกบทพูดต้นฉบับก่อนผสม คุณภาพดนตรีและเอฟเฟกต์ขึ้นอยู่กับการแยกเสียง'],
+ 'Background quality':['နောက်ခံအသံ အရည်အသွေး','คุณภาพเสียงพื้นหลัง'],
+'Clean: removes the original voices':['သန့်ရှင်း: မူရင်းစကားသံကို ဖယ်ရှားသည်','สะอาด: ลบเสียงพูดต้นฉบับ'],
+'Fast: lowers the original sound':['မြန်: မူရင်းအသံကို တိုးလိုက်သည်','เร็ว: ลดเสียงต้นฉบับ'],
+'The original sound, voices included, gets much quieter while the narrator speaks. Faster, without separation.':['ဇာတ်ကြောင်းပြောနေစဉ် မူရင်းအသံ (စကားသံ အပါအဝင်) ကို အများကြီး တိုးထားပါမည်။ အသံခွဲထုတ်ခြင်း မလုပ်သဖြင့် ပိုမြန်ပါသည်။','เสียงต้นฉบับ รวมถึงเสียงพูด จะเบาลงมากขณะผู้บรรยายพูด เร็วกว่าเพราะไม่ต้องแยกเสียง'],
+'Original dialogue is separated before mixing. Music/SFX quality depends on the source separation.':['မူရင်းစကားပြောသံကို ခွဲထုတ်ပြီးမှ နောက်ခံအသံနှင့် ရောစပ်ပါသည်။ တီးလုံးနှင့် SFX အရည်အသွေးသည် မူရင်းအသံ ခွဲထုတ်မှုအပေါ် မူတည်ပါသည်။','แยกบทพูดต้นฉบับก่อนผสม คุณภาพดนตรีและเอฟเฟกต์ขึ้นอยู่กับการแยกเสียง'],
 });
 
 Object.assign(words,{

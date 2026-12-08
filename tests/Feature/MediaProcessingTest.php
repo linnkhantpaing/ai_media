@@ -9,12 +9,16 @@ use App\Models\MediaRun;
 use App\Services\Media\MediaPipeline;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\MediaStorage;
+use App\Services\Media\MediaVoices;
+use App\Services\Media\ParallelVoices;
 use App\Services\UsageLedger;
 use App\Support\MediaSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Laravel\SerializableClosure\SerializableClosure;
 use Tests\TestCase;
 
 class MediaProcessingTest extends TestCase
@@ -230,6 +234,120 @@ class MediaProcessingTest extends TestCase
         $this->assertSame('queued', $project->fresh()->status);
         $this->assertSame('cancelled', $old->fresh()->status);
         Http::assertNothingSent();
+    }
+
+    public function test_split_layout_voices_on_the_ai_queue_and_renders_on_the_cpu_queue_without_asking_gemini_again(): void
+    {
+        config(['media.queue_layout' => 'split']);
+        Queue::fake();
+        $this->fakeProvider(speechDuration: 2.4);
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub', 'review_before_render' => false, 'aspect' => '9:16', 'fill' => 'blur']]);
+        $run = $this->runFor($project);
+        $ai = new ProcessMediaRun($run->id);
+        $this->assertSame(['ai', 'media-ai', $run->id.':ai'], [$ai->lane, $ai->queue, $ai->uniqueId()]);
+        $ai->handle(app(MediaPipeline::class));
+
+        $run->refresh();
+        $this->assertSame(['generate', 'queued'], [$run->phase, $run->status], (string) $run->error_code);
+        $this->assertSame('queued', $project->fresh()->status);
+        $this->assertSame(0, (int) $run->artifacts['processing_attempts_generate'], 'Handing over is not a failed attempt.');
+        $this->assertSame('active', $run->stages['voice']);
+        $this->assertFileDoesNotExist($this->runDirectory($run).'/recap.mp4');
+        $cpu = null;
+        Queue::assertPushedOn('media-cpu-short', ProcessMediaRun::class, function (ProcessMediaRun $job) use ($run, &$cpu): bool {
+            $cpu = $job;
+
+            return $job->runId === $run->id && $job->lane === 'cpu' && $job->uniqueId() === $run->id.':cpu';
+        });
+        $speech = fn (): int => Http::recorded()->filter(fn (array $pair): bool => ($pair[0]['response_format']['type'] ?? '') === 'audio')->count();
+        $voiced = $speech();
+        $this->assertGreaterThan(0, $voiced);
+
+        $cpu->handle(app(MediaPipeline::class));
+        $project->refresh();
+        $this->assertSame('completed', $project->status, (string) $project->error_code);
+        // Only the shorter-wording request this fake cannot answer is asked again (a failed answer is never cached).
+        $this->assertSame($voiced, $speech(), 'The render worker reuses the voices; no line is voiced again.');
+        $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15);
+        $this->assertSame('completed', $run->fresh()->stages['voice']);
+    }
+
+    public function test_split_layout_sends_a_subtitle_file_export_through_the_ai_queue_only(): void
+    {
+        config(['media.queue_layout' => 'split']);
+        Queue::fake();
+        $this->fakeProvider();
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'output' => 'srt', 'review_before_render' => false]]);
+        $run = $this->runFor($project);
+        (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
+        $this->assertSame('completed', $project->fresh()->status, (string) $project->fresh()->error_code);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_parallel_voices_make_the_same_requests_and_the_same_video_as_line_by_line(): void
+    {
+        config(['media.ai_parallel' => 3, 'media.ai_parallel_driver' => 'sync']);
+        $this->fakeProvider(speechDuration: 2.4);
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub', 'review_before_render' => false, 'aspect' => '9:16', 'fill' => 'blur']]);
+        $run = $this->runFor($project);
+        (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
+        $project->refresh();
+        $this->assertSame('completed', $project->status, (string) $project->error_code);
+        Http::assertSentCount(6);
+        $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15);
+        $this->assertArrayHasKey('ai.speech', $run->fresh()->artifacts['timing']['ai']['generate'], 'Helper speech requests are still counted.');
+    }
+
+    public function test_parallel_voice_tasks_survive_being_sent_to_a_helper_process(): void
+    {
+        config(['media.ai_parallel' => 2]);
+        $this->fakeProvider();
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub']]);
+        $settings = MediaSettings::normalize([...$project->settings, 'mode' => 'dub']);
+        $lines = [['index' => 0, 'start' => 0.2, 'end' => 1.0, 'text' => 'မင်္ဂလာပါ'], ['index' => 1, 'start' => 1.3, 'end' => 2.8, 'text' => 'ကြိုဆိုပါသည်']];
+        $directory = Storage::disk('local')->path('media/'.$project->id.'/runs/helper');
+        Storage::disk('local')->makeDirectory('media/'.$project->id.'/runs/helper');
+        $tasks = app(ParallelVoices::class)->tasks($project, $lines, $settings, $directory, null);
+        $this->assertCount(2, $tasks);
+        $voiced = 0;
+        foreach ($tasks as $task) {
+            $voiced += unserialize(serialize(new SerializableClosure($task)))->getClosure()()['voiced'];
+        }
+        $this->assertSame(2, $voiced);
+        foreach ($lines as $line) {
+            $this->assertTrue(app(MediaVoices::class)->cached($project, $line, $settings));
+        }
+        $this->assertSame([], app(ParallelVoices::class)->tasks($project, $lines, $settings, $directory, null), 'Voiced lines are not shared out again.');
+    }
+
+    public function test_fast_keep_background_ducks_the_original_sound_without_separating(): void
+    {
+        config(['media.fast_background' => true]);
+        $this->fakeProvider(speechDuration: 0.6);
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub', 'review_before_render' => false, 'keep_background' => true, 'background_source' => 'fast']]);
+        $run = $this->runFor($project);
+        (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
+        $project->refresh();
+        $this->assertSame('completed', $project->status, (string) $project->error_code);
+        $this->assertArrayNotHasKey('separate', $run->fresh()->stages, 'No separation stage.');
+        $this->assertFileExists($this->runDirectory($run).'/original-background.wav');
+        $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15);
+    }
+
+    public function test_fast_keep_background_is_ignored_until_the_owner_turns_it_on(): void
+    {
+        config(['media.fast_background' => false]);
+        $settings = MediaSettings::normalize(['keep_background' => true, 'background_source' => 'fast']);
+        $this->assertSame('clean', $settings['background_source']);
+        $this->assertFalse(MediaSettings::fastBackground($settings));
+        config(['media.fast_background' => true]);
+        $this->assertTrue(MediaSettings::fastBackground(MediaSettings::normalize(['keep_background' => true, 'background_source' => 'fast'])));
+        $this->assertSame('clean', MediaSettings::normalize(['background_source' => 'other'])['background_source']);
+    }
+
+    private function runDirectory(MediaRun $run): string
+    {
+        return Storage::disk('local')->path('media/'.$run->media_project_id.'/runs/'.$run->id);
     }
 
     private function fixture(array $attributes = [], bool $audio = true): MediaProject
