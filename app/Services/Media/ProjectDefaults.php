@@ -18,7 +18,13 @@ class ProjectDefaults
 
     public function voiceDefaults(): array
     {
-        return array_intersect_key($this->providers->current(), array_flip(['voice', 'speech_rate', 'voice_volume']));
+        $values = array_intersect_key($this->providers->current(), array_flip(['voice', 'speech_rate', 'voice_volume']));
+        // An older saved narrator (e.g. Kore) is shown and used as its ZATLAN Voice, as on the provider page.
+        if (isset($values['voice'])) {
+            $values['voice'] = MediaSettings::zatlanVoice((string) $values['voice']);
+        }
+
+        return $values;
     }
 
     public function resolved(): array
