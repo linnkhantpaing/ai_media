@@ -117,6 +117,40 @@ class MediaRenderer
         return ['video' => $video, 'audio' => $audioOutput, 'subtitles' => $base.'recap.srt', 'metadata' => $metadata];
     }
 
+    /**
+     * Voices every included line exactly as dub() will (same calls, same cached files), without
+     * cutting any scene. In the split queue layout this runs on an AI worker, so the CPU worker's
+     * dub() finds every voice ready and only encodes.
+     */
+    public function prepareVoices(MediaRun $run, string $directory, callable $cancelled, callable $progress): void
+    {
+        $settings = MediaSettings::normalize($run->settings);
+        $included = array_values(array_filter($run->lines ?? [], fn (array $line): bool => $line['included'] ?? true));
+        if ($included === []) {
+            return;
+        }
+        if ($settings['workflow'] !== 'movie') {
+            $audioOnly = in_array($settings['output'], ['mp3', 'wav'], true);
+            $source = $this->storage->materialize($run->project, $run->project->source_path);
+            $videoEnd = $audioOnly ? null : $this->videoEnd($source, (float) $run->project->metadata['duration']);
+            $sourceEnd = min((float) $run->project->metadata['duration'], $videoEnd ?? PHP_FLOAT_MAX);
+            $allAudioMuted = collect($run->lines ?? [])->filter(fn (array $line): bool => $line['included'] ?? true)->every(fn (array $line): bool => $line['audio_muted'] ?? false);
+            $this->dubbedTimeline($run, $included, $settings, $directory, $cancelled, $progress, $sourceEnd, $allAudioMuted);
+
+            return;
+        }
+        $voices = app(MediaVoices::class);
+        foreach ($included as $lineIndex => $line) {
+            if ($cancelled()) {
+                throw new MediaFailure('cancelled');
+            }
+            if (! (MediaNarrationFit::enabled($settings) && ($line['audio_muted'] ?? false))) {
+                $voices->prepareScene($voices->line($run->project, $line, $settings, $cancelled), $settings, $directory, $cancelled);
+            }
+            $progress((int) floor(($lineIndex + 1) / count($included) * 50));
+        }
+    }
+
     private function dub(MediaRun $run, string $source, string $directory, callable $cancelled, callable $progress, ?string $background, array $backgroundRanges, float $backgroundGain = 0.0): array
     {
         $settings = MediaSettings::normalize($run->settings);

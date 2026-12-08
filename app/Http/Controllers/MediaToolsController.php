@@ -11,6 +11,7 @@ use App\Models\MediaProject;
 use App\Models\User;
 use App\Services\GeneralSettings;
 use App\Services\Media\MediaNarrationFit;
+use App\Services\Media\MediaQueues;
 use App\Services\Media\MediaRenderer;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\MediaStorage;
@@ -194,7 +195,7 @@ class MediaToolsController extends Controller
 
         $result = $preview->result;
         if ($preview->status === 'queued' && in_array($preview->error_code, ['provider_rate_limit', 'provider_daily_limit'], true) && ! isset($result['retryAt'])) {
-            $available = DB::table('jobs')->where('queue', 'media')->where('payload', 'like', '%'.$preview->id.'%')->value('available_at');
+            $available = DB::table('jobs')->whereIn('queue', MediaQueues::PROCESSING)->where('payload', 'like', '%'.$preview->id.'%')->value('available_at');
             if ($available) {
                 $result = [...($result ?? []), 'retryAt' => CarbonImmutable::createFromTimestamp((int) $available)->toIso8601String()];
             }

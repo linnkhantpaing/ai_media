@@ -8,7 +8,8 @@ return [
     'worker_stop_grace' => 20,
     'poll_milliseconds' => 5000,
     'timezone' => 'Asia/Bangkok',
-    'queues' => ['media-inspect', 'media'],
+    // Every media queue (see App\Services\Media\MediaQueues); the split ones stay empty in the single layout.
+    'queues' => ['media-inspect', 'media', 'media-ai', 'media-cpu-short', 'media-cpu-long'],
 
     /*
      * Queues this server's workers take. Uploads arrive on the web server, so it must run
@@ -16,7 +17,7 @@ return [
      * Unknown names are ignored; an empty list means every queue.
      */
     'worker_queues' => (function (): array {
-        $all = ['media-inspect', 'media'];
+        $all = ['media-inspect', 'media', 'media-ai', 'media-cpu-short', 'media-cpu-long'];
         $chosen = array_values(array_intersect($all, array_map('trim', explode(',', (string) env('MEDIA_WORKER_QUEUES', implode(',', $all))))));
 
         return $chosen === [] ? $all : $chosen;

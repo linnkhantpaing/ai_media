@@ -14,6 +14,7 @@ use App\Support\MediaSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -230,6 +231,59 @@ class MediaProcessingTest extends TestCase
         $this->assertSame('queued', $project->fresh()->status);
         $this->assertSame('cancelled', $old->fresh()->status);
         Http::assertNothingSent();
+    }
+
+    public function test_split_layout_voices_on_the_ai_queue_and_renders_on_the_cpu_queue_without_asking_gemini_again(): void
+    {
+        config(['media.queue_layout' => 'split']);
+        Queue::fake();
+        $this->fakeProvider(speechDuration: 2.4);
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub', 'review_before_render' => false, 'aspect' => '9:16', 'fill' => 'blur']]);
+        $run = $this->runFor($project);
+        $ai = new ProcessMediaRun($run->id);
+        $this->assertSame(['ai', 'media-ai', $run->id.':ai'], [$ai->lane, $ai->queue, $ai->uniqueId()]);
+        $ai->handle(app(MediaPipeline::class));
+
+        $run->refresh();
+        $this->assertSame(['generate', 'queued'], [$run->phase, $run->status], (string) $run->error_code);
+        $this->assertSame('queued', $project->fresh()->status);
+        $this->assertSame(0, (int) $run->artifacts['processing_attempts_generate'], 'Handing over is not a failed attempt.');
+        $this->assertSame('active', $run->stages['voice']);
+        $this->assertFileDoesNotExist($this->runDirectory($run).'/recap.mp4');
+        $cpu = null;
+        Queue::assertPushedOn('media-cpu-short', ProcessMediaRun::class, function (ProcessMediaRun $job) use ($run, &$cpu): bool {
+            $cpu = $job;
+
+            return $job->runId === $run->id && $job->lane === 'cpu' && $job->uniqueId() === $run->id.':cpu';
+        });
+        $speech = fn (): int => Http::recorded()->filter(fn (array $pair): bool => ($pair[0]['response_format']['type'] ?? '') === 'audio')->count();
+        $voiced = $speech();
+        $this->assertGreaterThan(0, $voiced);
+
+        $cpu->handle(app(MediaPipeline::class));
+        $project->refresh();
+        $this->assertSame('completed', $project->status, (string) $project->error_code);
+        // Only the shorter-wording request this fake cannot answer is asked again (a failed answer is never cached).
+        $this->assertSame($voiced, $speech(), 'The render worker reuses the voices; no line is voiced again.');
+        $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15);
+        $this->assertSame('completed', $run->fresh()->stages['voice']);
+    }
+
+    public function test_split_layout_sends_a_subtitle_file_export_through_the_ai_queue_only(): void
+    {
+        config(['media.queue_layout' => 'split']);
+        Queue::fake();
+        $this->fakeProvider();
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'output' => 'srt', 'review_before_render' => false]]);
+        $run = $this->runFor($project);
+        (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
+        $this->assertSame('completed', $project->fresh()->status, (string) $project->fresh()->error_code);
+        Queue::assertNothingPushed();
+    }
+
+    private function runDirectory(MediaRun $run): string
+    {
+        return Storage::disk('local')->path('media/'.$run->media_project_id.'/runs/'.$run->id);
     }
 
     private function fixture(array $attributes = [], bool $audio = true): MediaProject

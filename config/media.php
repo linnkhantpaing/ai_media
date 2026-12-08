@@ -28,6 +28,11 @@ return [
     'early_separation' => (bool) env('MEDIA_EARLY_SEPARATION', true),
     // Dub scene clips encoded at the same time (each one exactly as before). 1 = one after another.
     'clip_parallel' => max(1, (int) env('MEDIA_CLIP_PARALLEL', 2)),
+    // "single": one "media" queue does every step (as before). "split": Gemini work on "media-ai",
+    // separation and render on "media-cpu-short" / "media-cpu-long" (see App\Services\Media\MediaQueues).
+    'queue_layout' => env('MEDIA_QUEUE_LAYOUT', 'single') === 'split' ? 'split' : 'single',
+    // In the split layout, videos up to this length (seconds) are rendered before longer ones.
+    'cpu_short_seconds' => max(1, (int) env('MEDIA_CPU_SHORT_SECONDS', 120)),
     // CPU threads one background separation may use. Raise it with the server's CPU count.
     'separation_threads' => max(1, (int) env('MEDIA_SEPARATION_THREADS', 2)),
     'node_binary' => env('MEDIA_NODE_BINARY'),
