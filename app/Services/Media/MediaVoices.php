@@ -60,37 +60,47 @@ class MediaVoices
         $signature = hash('sha256', 'scene-master-v1:'.$polish.':'.hash_file('sha256', $voice['path']).($zatlan ? ':pace-v3:'.$units.':'.$target : ''));
         $file = $directory.'/voice-edges-'.$signature.'.wav';
         if (! is_file($file)) {
-            $trim = 'silenceremove=start_periods=1:start_duration=0.015:start_threshold=-55dB:start_silence=0.01:window=0.01';
-            $this->deesser ??= str_contains($this->runtime->execute('ffmpeg', ['-hide_banner', '-filters']), ' deesser ');
-            $shaped = $file.'.shaped.wav';
-            $measure = 'voice-loudness-'.$signature.'.txt';
-            try {
-                $this->runtime->execute('ffmpeg', [
-                    '-nostdin', '-v', 'error', '-y', '-i', $voice['path'],
-                    '-af', $trim.',areverse,'.$trim.',areverse,asetpts=PTS-STARTPTS,aresample=48000,'.VoiceDirection::polishChain($polish, $this->deesser),
-                    '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $shaped,
-                ], timeout: 90, cancelled: $cancelled);
-                $probe = $this->runtime->probe($shaped);
-                if ((float) ($probe['format']['duration'] ?? 0) <= 0.02) {
-                    throw new MediaFailure('provider_response_invalid');
+            // Two jobs (or two voice helpers) can prepare the same scene at once, e.g. a cancelled run
+            // still stopping while the next one starts. One makes it while the other waits; each uses
+            // its own temporary files, so neither can cut the other's file short.
+            Cache::lock('media-scene:'.$signature, 300)->block(120, function () use ($file, $voice, $polish, $units, $target, $signature, $directory, $cancelled): void {
+                if (is_file($file)) {
+                    return;
                 }
-                $gain = $this->levelGain($shaped, $measure, $directory, $cancelled);
-                // Pace lock: every scene is brought to the same speaking pace (pitch kept), so scenes
-                // never sound faster or slower than each other. Only small corrections are applied.
-                $tempo = $units >= 6 ? self::paceFactor($units, (float) ($probe['format']['duration'] ?? 0), $target) : 1.0;
-                $this->runtime->execute('ffmpeg', [
-                    '-nostdin', '-v', 'error', '-y', '-i', $shaped,
-                    '-af', ($tempo !== 1.0 ? $this->tempo($tempo).',' : '').'volume='.$gain.'dB,alimiter=limit=0.89:level=false',
-                    '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $file.'.partial',
-                ], timeout: 90, cancelled: $cancelled);
-                rename($file.'.partial', $file);
-            } finally {
-                foreach ([$file.'.partial', $shaped, $directory.'/'.$measure] as $temporary) {
-                    if (is_file($temporary)) {
-                        unlink($temporary);
+                $token = bin2hex(random_bytes(6));
+                $partial = $file.'.'.$token.'.partial';
+                $trim = 'silenceremove=start_periods=1:start_duration=0.015:start_threshold=-55dB:start_silence=0.01:window=0.01';
+                $this->deesser ??= str_contains($this->runtime->execute('ffmpeg', ['-hide_banner', '-filters']), ' deesser ');
+                $shaped = $file.'.'.$token.'.shaped.wav';
+                $measure = 'voice-loudness-'.$signature.'-'.$token.'.txt';
+                try {
+                    $this->runtime->execute('ffmpeg', [
+                        '-nostdin', '-v', 'error', '-y', '-i', $voice['path'],
+                        '-af', $trim.',areverse,'.$trim.',areverse,asetpts=PTS-STARTPTS,aresample=48000,'.VoiceDirection::polishChain($polish, $this->deesser),
+                        '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $shaped,
+                    ], timeout: 90, cancelled: $cancelled);
+                    $probe = $this->runtime->probe($shaped);
+                    if ((float) ($probe['format']['duration'] ?? 0) <= 0.02) {
+                        throw new MediaFailure('provider_response_invalid');
+                    }
+                    $gain = $this->levelGain($shaped, $measure, $directory, $cancelled);
+                    // Pace lock: every scene is brought to the same speaking pace (pitch kept), so scenes
+                    // never sound faster or slower than each other. Only small corrections are applied.
+                    $tempo = $units >= 6 ? self::paceFactor($units, (float) ($probe['format']['duration'] ?? 0), $target) : 1.0;
+                    $this->runtime->execute('ffmpeg', [
+                        '-nostdin', '-v', 'error', '-y', '-i', $shaped,
+                        '-af', ($tempo !== 1.0 ? $this->tempo($tempo).',' : '').'volume='.$gain.'dB,alimiter=limit=0.89:level=false',
+                        '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', $partial,
+                    ], timeout: 90, cancelled: $cancelled);
+                    rename($partial, $file);
+                } finally {
+                    foreach ([$partial, $shaped, $directory.'/'.$measure] as $temporary) {
+                        if (is_file($temporary)) {
+                            unlink($temporary);
+                        }
                     }
                 }
-            }
+            });
         }
         $duration = (float) ($this->runtime->probe($file)['format']['duration'] ?? 0);
         if ($duration <= 0.02) {

@@ -529,6 +529,11 @@ const words:Record<string,readonly [string,string,string]>={
   "အသုံးပြုသူ ကြည့်ရန်",
   "ดูลูกค้า"
  ],
+ "logsLink": [
+  "View Logs",
+  "Log ကြည့်ရန်",
+  "ดูบันทึก"
+ ],
  "historical": [
   "Historical job — actions are unavailable.",
   "ယခင်လုပ်ငန်းဖြစ်၍ ပြန်စီမံ၍ မရပါ။",

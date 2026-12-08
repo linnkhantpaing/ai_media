@@ -56,10 +56,23 @@ class ProcessMediaRun implements ShouldBeUnique, ShouldQueue
 
     public function handle(MediaPipeline $pipeline): void
     {
+        // Every log line written while this video is processed carries its run and project, so the
+        // admin Error Logs page can show everything that happened to one job.
+        Log::withContext(['run' => $this->runId, 'lane' => $this->lane ?? 'media']);
+        try {
+            $this->process($pipeline);
+        } finally {
+            Log::withoutContext();
+        }
+    }
+
+    private function process(MediaPipeline $pipeline): void
+    {
         $run = MediaRun::find($this->runId);
         if (! $run || in_array($run->status, ['completed', 'cancelled', 'awaiting_review'], true)) {
             return;
         }
+        Log::withContext(['project' => $run->media_project_id, 'phase' => $run->phase]);
         $project = MediaProject::find($run->media_project_id);
         app(AiUsage::class)->begin($project, $run, $run->phase);
         if (! $project || ! app(CustomerAccounts::class)->canProcess($project->user_id)) {
