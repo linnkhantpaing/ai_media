@@ -28,6 +28,8 @@ return [
     'early_separation' => (bool) env('MEDIA_EARLY_SEPARATION', true),
     // Dub scene clips encoded at the same time (each one exactly as before). 1 = one after another.
     'clip_parallel' => max(1, (int) env('MEDIA_CLIP_PARALLEL', 2)),
+    // CPU threads one background separation may use. Raise it with the server's CPU count.
+    'separation_threads' => max(1, (int) env('MEDIA_SEPARATION_THREADS', 2)),
     'node_binary' => env('MEDIA_NODE_BINARY'),
     'chunk_bytes' => 4 * 1024 * 1024,
     'ffmpeg' => $tool(env('FFMPEG_PATH'), 'ffmpeg'),

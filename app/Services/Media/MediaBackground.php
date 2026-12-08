@@ -311,7 +311,7 @@ class MediaBackground
 
     private function separate(array $command, string $directory, callable $cancelled, ?callable $progress = null): void
     {
-        $process = new Process($command, $directory, ['PATH' => dirname(config('media.ffmpeg')).PATH_SEPARATOR.getenv('PATH'), 'OMP_NUM_THREADS' => '2'], timeout: 1200);
+        $process = new Process($command, $directory, ['PATH' => dirname(config('media.ffmpeg')).PATH_SEPARATOR.getenv('PATH'), 'OMP_NUM_THREADS' => (string) config('media.separation_threads')], timeout: 1200);
         $buffer = '';
         $lastPercent = -1;
         try {

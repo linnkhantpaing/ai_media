@@ -221,4 +221,55 @@ class MediaWorkerLifecycleTest extends TestCase
         $this->assertSame(2, $calls);
         $this->assertNotNull(MediaWorker::first()->stopped_at);
     }
+
+    public function test_a_stop_request_ends_a_busy_child_after_the_grace_period_and_marks_the_worker_stopped(): void
+    {
+        config(['operations.worker_stop_grace' => 0]);
+        $command = null;
+        $children = 0;
+        $command = $this->command(function () use (&$command, &$children): Process {
+            $children++;
+            $process = Mockery::mock(Process::class);
+            $process->shouldReceive('start')->once()->andReturnUsing(fn () => $command->requestStop());
+            $running = true;
+            $process->shouldReceive('isRunning')->andReturnUsing(function () use (&$running): bool {
+                return $running;
+            });
+            $process->shouldReceive('checkTimeout');
+            $process->shouldReceive('stop')->once()->with(5)->andReturnUsing(function () use (&$running): int {
+                $running = false;
+
+                return 143;
+            });
+
+            return $process;
+        });
+        $result = $command->run(new ArrayInput([], $command->getDefinition()), new BufferedOutput);
+        $this->assertSame(0, $result);
+        $this->assertSame(1, $children);
+        $worker = MediaWorker::first();
+        $this->assertNotNull($worker->stopped_at);
+        $this->assertNull($worker->error_code);
+        $this->assertNull($worker->current_task_id);
+    }
+
+    public function test_a_stop_request_while_the_child_finishes_starts_no_new_child(): void
+    {
+        $command = null;
+        $children = 0;
+        $command = $this->command(function () use (&$command, &$children): Process {
+            $children++;
+            $process = Mockery::mock(Process::class);
+            $process->shouldReceive('start')->once()->andReturnUsing(fn () => $command->requestStop());
+            $process->shouldReceive('isRunning')->andReturn(false);
+            $process->shouldReceive('getExitCode')->andReturn(0);
+            $process->shouldReceive('stop')->never();
+
+            return $process;
+        });
+        $result = $command->run(new ArrayInput([], $command->getDefinition()), new BufferedOutput);
+        $this->assertSame(0, $result);
+        $this->assertSame(1, $children);
+        $this->assertNotNull(MediaWorker::first()->stopped_at);
+    }
 }

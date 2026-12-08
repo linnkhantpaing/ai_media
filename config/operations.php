@@ -4,6 +4,8 @@ return [
     'heartbeat_interval' => 5,
     'worker_lock' => storage_path('framework/media-worker.lock'),
     'heartbeat_ttl' => 45,
+    // Seconds a stopping worker lets its running child finish before stopping it; stays below Supervisor's stopwaitsecs (60).
+    'worker_stop_grace' => 20,
     'poll_milliseconds' => 5000,
     'timezone' => 'Asia/Bangkok',
     'queues' => ['media-inspect', 'media'],

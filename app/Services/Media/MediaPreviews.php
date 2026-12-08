@@ -115,7 +115,7 @@ class MediaPreviews
                 throw new MediaFailure('invalid_script');
             }
             $input = $relative.'/source.mp4';
-            $this->runtime->execute('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', (string) $start, '-i', $this->storage->materialize($project, $project->source_path), '-t', (string) $duration, '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-c:a', 'aac', '-threads', '2', Storage::disk('local')->path($input)], timeout: 180, cancelled: $cancelled);
+            $this->runtime->execute('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', (string) $start, '-i', $this->storage->materialize($project, $project->source_path), '-t', (string) $duration, '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', '-c:a', 'aac', '-threads', '2', Storage::disk('local')->path($input)], timeout: 180, cancelled: $cancelled);
             $sample = clone $project;
             $sample->source_path = $input;
             $sample->metadata = [...$project->metadata, 'duration' => $duration];
