@@ -12,5 +12,6 @@ export interface AdminJobDetails extends AdminJob {
  admin_actions:{id:number;action:'retry'|'cancel';actor:string|null;reason:string;at:string}[];
  source:'local'|'youtube';settings:Record<string,string|boolean>;
  customer_url:string;
+ logs_url?:string;
  usage:{package:{name:string;version:number}|null;reserved_seconds:number;charged_seconds:number;videos:number;reserved_videos:number;status:string|null;period_start:string|null;period_end:string|null;ledger_url:string};
 }
