@@ -22,6 +22,7 @@ class ProjectDefaultsController extends Controller
             'providerVoice' => $this->defaults->voiceDefaults(),
             'voices' => config('media.voices'),
             'backgroundReady' => app(MediaBackground::class)->available(),
+            'fastBackground' => (bool) config('media.fast_background'),
             'saveUrl' => route('admin.settings.defaults.save', absolute: false),
         ]);
     }
