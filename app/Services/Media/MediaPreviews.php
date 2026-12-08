@@ -5,6 +5,7 @@ namespace App\Services\Media;
 use App\Exceptions\MediaFailure;
 use App\Models\MediaPreview;
 use App\Models\MediaRun;
+use App\Support\MediaSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -123,7 +124,7 @@ class MediaPreviews
             $run->id = $preview->id;
             $run->setRelation('project', $sample);
             $keys = $settings['mode'] === 'dub' ? ['voice', 'subtitles', 'render', 'verify'] : ['subtitles', 'render', 'verify'];
-            if ($settings['mode'] === 'dub' && $settings['keep_background']) {
+            if ($settings['mode'] === 'dub' && $settings['keep_background'] && ! MediaSettings::fastBackground($settings)) {
                 array_unshift($keys, 'separate');
             }
             $rendered = $this->renderer->render($run, $directory, function (string $stage, bool $done = false, int $percent = 0) use ($preview, $keys): void {

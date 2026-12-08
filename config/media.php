@@ -33,6 +33,9 @@ return [
     'queue_layout' => env('MEDIA_QUEUE_LAYOUT', 'single') === 'split' ? 'split' : 'single',
     // In the split layout, videos up to this length (seconds) are rendered before longer ones.
     'cpu_short_seconds' => max(1, (int) env('MEDIA_CPU_SHORT_SECONDS', 120)),
+    // Offers "Fast" keep-background: the original sound lowered under the narration (ducking), no
+    // separation. Off until the owner has listened to it; separation stays the default either way.
+    'fast_background' => (bool) env('MEDIA_FAST_BACKGROUND', false),
     // Lines of one video voiced at once (helper processes, ~40 MB each). 1 = one line after another.
     'ai_parallel' => max(1, (int) env('MEDIA_AI_PARALLEL', 3)),
     'ai_parallel_driver' => env('MEDIA_AI_PARALLEL_DRIVER', 'process'),

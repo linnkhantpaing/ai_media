@@ -18,6 +18,9 @@ class MediaRenderer
 {
     public const AUDIO_REVISION = 'continuous-scene-audio-v3';
 
+    /** Fast keep-background: how hard the original sound is lowered while the narrator speaks (tune by ear). */
+    public const FAST_DUCK = 'sidechaincompress=threshold=0.02:ratio=10:attack=15:release=300';
+
     public function __construct(private MediaRuntime $runtime, private GeminiClient $gemini, private MediaStorage $storage) {}
 
     public function render(MediaRun $run, string $directory, callable $stage, callable $cancelled): array
@@ -34,10 +37,16 @@ class MediaRenderer
         $background = null;
         $backgroundRanges = [];
         if ($settings['mode'] === 'dub' && $settings['output'] !== 'srt' && $settings['keep_background'] && (! $audioOnly || $settings['audio_track'] === 'mix')) {
-            $stage('separate');
-            $backgroundRanges = MediaBackground::plan($lines, (float) $project->metadata['duration'], $settings['workflow'] === 'movie');
-            $background = app(MediaBackground::class)->obtain($project, $cancelled, $backgroundRanges, fn (int $percent) => $stage('separate', false, $percent));
-            $stage('separate', true);
+            if (MediaSettings::fastBackground($settings)) {
+                // Fast: the original sound itself is the background, lowered under the narration.
+                $backgroundRanges = MediaBackground::plan($lines, (float) $project->metadata['duration'], false);
+                $background = $this->originalAudio($source, $directory, $cancelled);
+            } else {
+                $stage('separate');
+                $backgroundRanges = MediaBackground::plan($lines, (float) $project->metadata['duration'], $settings['workflow'] === 'movie');
+                $background = app(MediaBackground::class)->obtain($project, $cancelled, $backgroundRanges, fn (int $percent) => $stage('separate', false, $percent));
+                $stage('separate', true);
+            }
         }
         if ($settings['mode'] === 'dub' && $settings['output'] !== 'srt') {
             $stage('voice');
@@ -230,7 +239,10 @@ class MediaRenderer
                 : '[0:v]setpts=(PTS-STARTPTS)*'.($piece['duration'] / $piece['length']).',fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,tpad=stop_mode=clone:stop_duration=0.1[v];')).'[1:a]'.($piece['voice'] ? app(MediaVoices::class)->sceneFilter($piece['voice_duration'], $piece['voice_fit'] ?? $piece['duration'], $settings) : $this->tempo(1)).',volume='.($piece['voice'] && ! ($piece['muted'] ?? false) ? $settings['voice_volume'] : 0).',aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration='.$piece['duration'].'[a1]';
             if ($background) {
                 $filter .= ';[2:a]'.$this->tempo($piece['length'] / $piece['duration']).',volume='.(($piece['muted'] ?? false) ? 0 : $backgroundGain).',aresample=48000,aformat=channel_layouts=stereo,apad[bg]';
-                if ($settings['duck_background'] && $piece['voice']) {
+                if (MediaSettings::fastBackground($settings) && $piece['voice']) {
+                    // The original sound still holds the original voices: always ducked, and harder.
+                    $filter .= ';[a1]asplit=2[voice][side];[bg][side]'.self::FAST_DUCK.'[ducked];[voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.95:level=false[a]';
+                } elseif ($settings['duck_background'] && $piece['voice']) {
                     $filter .= ';[a1]asplit=2[voice][side];[bg][side]sidechaincompress=threshold=0.03:ratio=4:attack=20:release=250[ducked];[voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.95:level=false[a]';
                 } else {
                     $filter .= ';[a1][bg]amix=inputs=2:normalize=0,alimiter=limit=0.95:level=false[a]';
@@ -263,6 +275,20 @@ class MediaRenderer
         ], directory: $directory, timeout: 180, cancelled: $cancelled, progress: fn (int $percent) => $progress(95 + (int) floor($percent * 0.05)), duration: $timeline + max(0, $settings['workflow'] !== 'movie' ? $tail : 0));
 
         return [$combined, $translated];
+    }
+
+    /** The source's own sound as a WAV (fast keep-background), made once per run. */
+    private function originalAudio(string $source, string $directory, callable $cancelled): string
+    {
+        $file = $directory.'/original-background.wav';
+        if (is_file($file) && filesize($file) > 44) {
+            return $file;
+        }
+        $this->runtime->execute('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', $source, '-vn', '-map', '0:a:0', '-ac', '2', '-ar', '44100', '-c:a', 'pcm_s16le', '-f', 'wav', $file.'.partial'],
+            timeout: 300, cancelled: $cancelled);
+        rename($file.'.partial', $file);
+
+        return $file;
     }
 
     /** Movie recap lines that get a voice (a muted scene keeps no narration when the narration is fitted). */

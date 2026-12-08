@@ -8,7 +8,7 @@ export interface MediaSettings {
     mode: 'subs' | 'dub'; source_lang: string; output: 'burn' | 'srt' | 'mp3' | 'wav'; burn_subtitles: boolean; audio_track: 'mix' | 'narration'; duck_background: boolean; review_before_render: boolean;
     aspect: 'original' | '9:16' | '16:9' | '1:1'; fill: 'auto' | 'blur' | 'crop' | 'pad';
     voice: string; voice_style: string; speech_rate: number; voice_volume: number;
-    keep_background: boolean; background_volume: number; cover_mode: 'off' | 'manual';
+    keep_background: boolean; background_source?: 'clean' | 'fast'; background_volume: number; cover_mode: 'off' | 'manual';
     cover_style: 'smart_blur' | 'dark_box' | 'blur_strip'; cover_top: number; cover_height: number;
     subtitle_color: string; subtitle_lift: number; max_video_speed: number;
     shorts_count?:number; shorts_length?:'short'|'medium'|'long'; shorts_framing?:'smart'|'center'|'blur'; caption_style?:CaptionStyle; caption_lang?:string;
@@ -34,7 +34,7 @@ export interface MediaProject {
 }
 export interface MediaPageProps {
     testingMode?:boolean; features?:Record<string,boolean>|null; workflows?:Record<'movie'|'translate'|'subtitles'|'shorts',StudioWorkflowRule>|null; watermark?:boolean; maxResolution?:number|null; brandKit?:BrandKit; brandKitUrl?:string; musicTracks?:MusicTrack[]; planActive?:boolean; billingUrl?:string; personalDefaults?:Partial<MediaSettings>; startPreset?:{id:number;name:string}|null; studioDefaults?:MediaSettings; initialProject: MediaProject | null; recentProjects?: MediaProject[];
-    runtime: { mediaReady: boolean; aiReady: boolean; backgroundSeparation: boolean; voices: string[]; youtubeReady: boolean; youtubeImport?: boolean };
+    runtime: { mediaReady: boolean; aiReady: boolean; backgroundSeparation: boolean; fastBackground?: boolean; voices: string[]; youtubeReady: boolean; youtubeImport?: boolean };
     limits: { bytes: number; duration: number; chunkBytes: number };
     storage: { disk: string; ready: boolean; used: number; limit: number };
     dictionaryUrl: string; presetsUrl: string; youtubeImportUrl: string; initializeUrl: string; resumeUrlTemplate: string;

@@ -320,6 +320,31 @@ class MediaProcessingTest extends TestCase
         $this->assertSame([], app(ParallelVoices::class)->tasks($project, $lines, $settings, $directory, null), 'Voiced lines are not shared out again.');
     }
 
+    public function test_fast_keep_background_ducks_the_original_sound_without_separating(): void
+    {
+        config(['media.fast_background' => true]);
+        $this->fakeProvider(speechDuration: 0.6);
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub', 'review_before_render' => false, 'keep_background' => true, 'background_source' => 'fast']]);
+        $run = $this->runFor($project);
+        (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
+        $project->refresh();
+        $this->assertSame('completed', $project->status, (string) $project->error_code);
+        $this->assertArrayNotHasKey('separate', $run->fresh()->stages, 'No separation stage.');
+        $this->assertFileExists($this->runDirectory($run).'/original-background.wav');
+        $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15);
+    }
+
+    public function test_fast_keep_background_is_ignored_until_the_owner_turns_it_on(): void
+    {
+        config(['media.fast_background' => false]);
+        $settings = MediaSettings::normalize(['keep_background' => true, 'background_source' => 'fast']);
+        $this->assertSame('clean', $settings['background_source']);
+        $this->assertFalse(MediaSettings::fastBackground($settings));
+        config(['media.fast_background' => true]);
+        $this->assertTrue(MediaSettings::fastBackground(MediaSettings::normalize(['keep_background' => true, 'background_source' => 'fast'])));
+        $this->assertSame('clean', MediaSettings::normalize(['background_source' => 'other'])['background_source']);
+    }
+
     private function runDirectory(MediaRun $run): string
     {
         return Storage::disk('local')->path('media/'.$run->media_project_id.'/runs/'.$run->id);

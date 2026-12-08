@@ -54,7 +54,7 @@ class EarlySeparation
         $settings = MediaSettings::normalize($run->settings ?? []);
 
         return ! in_array($settings['workflow'], ['movie', 'shorts', 'subtitles'], true)
-            && $settings['mode'] === 'dub' && $settings['output'] !== 'srt' && $settings['keep_background']
+            && $settings['mode'] === 'dub' && $settings['output'] !== 'srt' && $settings['keep_background'] && ! MediaSettings::fastBackground($settings)
             && (float) ($project->metadata['duration'] ?? 0) > 0
             && app(MediaBackground::class)->available();
     }

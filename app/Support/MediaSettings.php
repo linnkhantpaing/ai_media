@@ -4,7 +4,7 @@ namespace App\Support;
 
 use App\Models\User;
 use App\Services\Brand\BrandKits;
-use App\Services\Brand\OutroCard;
+use App\Services\Brand\OutroTemplates;
 use App\Services\Media\MediaBackground;
 use App\Services\Media\ProjectDefaults;
 use App\Services\Media\VoiceDirection;
@@ -39,7 +39,16 @@ final class MediaSettings
         // Brand Kit mark, outro card and background music (MP4 exports; plan features brand_logo / music).
         'brand_mark' => 'off', 'brand_corner' => 'tr', 'brand_size' => 'm', 'brand_opacity' => 0.8, 'brand_outro' => false, 'brand_outro_design' => [],
         'music_track' => '', 'music_volume' => 0.25, 'music_duck' => true,
+        // Keep background: "clean" separates the original voices out (default); "fast" keeps the
+        // original sound and lowers it under the narration (only while config media.fast_background is on).
+        'background_source' => 'clean',
     ];
+
+    /** Keep background with the original sound ducked under the narration, without separation. */
+    public static function fastBackground(array $settings): bool
+    {
+        return (bool) ($settings['keep_background'] ?? false) && ($settings['background_source'] ?? 'clean') === 'fast' && (bool) config('media.fast_background');
+    }
 
     public const BRAND_MARKS = ['off', 'corner', 'center', 'moving'];
 
@@ -113,8 +122,9 @@ final class MediaSettings
         $result['brand_size'] = in_array($result['brand_size'], self::BRAND_SIZES, true) ? $result['brand_size'] : 'm';
         $result['brand_opacity'] = max(0.1, min(1, $result['brand_opacity']));
         $result['music_volume'] = max(0, min(1, $result['music_volume']));
-        $result['brand_outro_design'] = \App\Services\Brand\OutroTemplates::normalize($result['brand_outro_design']);
+        $result['brand_outro_design'] = OutroTemplates::normalize($result['brand_outro_design']);
         $result['music_track'] = preg_match('/^[0-9]{1,10}$/', (string) $result['music_track']) ? (string) $result['music_track'] : '';
+        $result['background_source'] = $result['background_source'] === 'fast' && config('media.fast_background') ? 'fast' : 'clean';
         $result['voice_style'] = (string) ($result['voice_style'] ?? '');
         $result['subtitle_color'] = strtoupper($result['subtitle_color']);
 

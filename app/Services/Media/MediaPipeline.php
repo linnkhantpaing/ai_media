@@ -8,6 +8,7 @@ use App\Models\MediaRun;
 use App\Models\MediaTask;
 use App\Services\Brand\PostKits;
 use App\Services\UsageLedger;
+use App\Support\MediaSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -234,7 +235,7 @@ class MediaPipeline
     private function generateStages(MediaRun $run, bool $continuing): void
     {
         $keys = $run->settings['output'] === 'srt' ? ['subtitles', 'verify', 'store'] : ($run->settings['mode'] === 'dub' ? ['voice', 'subtitles', 'render', 'verify', 'store'] : ['subtitles', 'render', 'verify', 'store']);
-        if ($run->settings['mode'] === 'dub' && $run->settings['output'] !== 'srt' && $run->settings['keep_background'] && ! (in_array($run->settings['output'], ['mp3', 'wav'], true) && ($run->settings['audio_track'] ?? 'mix') === 'narration')) {
+        if ($run->settings['mode'] === 'dub' && $run->settings['output'] !== 'srt' && $run->settings['keep_background'] && ! MediaSettings::fastBackground($run->settings) && ! (in_array($run->settings['output'], ['mp3', 'wav'], true) && ($run->settings['audio_track'] ?? 'mix') === 'narration')) {
             array_unshift($keys, 'separate');
         }
         $existing = $run->stages ?? [];
