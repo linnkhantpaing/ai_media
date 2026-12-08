@@ -140,6 +140,7 @@ class MediaRenderer
             return;
         }
         $voices = app(MediaVoices::class);
+        app(ParallelVoices::class)->prefetch($run->project, $this->voicedMovieLines($included, $settings), $settings, $directory, $run->id);
         foreach ($included as $lineIndex => $line) {
             if ($cancelled()) {
                 throw new MediaFailure('cancelled');
@@ -168,6 +169,8 @@ class MediaRenderer
         $sourceEnd = min((float) $run->project->metadata['duration'], $videoEnd ?? PHP_FLOAT_MAX);
         if ($settings['workflow'] !== 'movie') {
             [$pieces, $translated, $cursor] = $this->dubbedTimeline($run, $included, $settings, $directory, $cancelled, $progress, $sourceEnd, $allAudioMuted);
+        } else {
+            app(ParallelVoices::class)->prefetch($run->project, $this->voicedMovieLines($included, $settings), $settings, $directory, $run->id);
         }
         foreach ($settings['workflow'] === 'movie' ? $included : [] as $lineIndex => $line) {
             if ($cancelled()) {
@@ -262,6 +265,12 @@ class MediaRenderer
         return [$combined, $translated];
     }
 
+    /** Movie recap lines that get a voice (a muted scene keeps no narration when the narration is fitted). */
+    private function voicedMovieLines(array $included, array $settings): array
+    {
+        return array_values(array_filter($included, fn (array $line): bool => ! (MediaNarrationFit::enabled($settings) && ($line['audio_muted'] ?? false))));
+    }
+
     /** Time of the last video frame (falls back to the container duration when the stream has none). */
     private function videoEnd(string $source, float $fallback): float
     {
@@ -294,6 +303,7 @@ class MediaRenderer
 
             return $voices->prepareScene($voices->line($run->project, $line, $settings, $cancelled), $settings, $directory, $cancelled);
         };
+        app(ParallelVoices::class)->prefetch($run->project, $included, $settings, $directory, $run->id);
         $prepared = [];
         foreach ($included as $i => $line) {
             $prepared[$i] = $prepare($line);

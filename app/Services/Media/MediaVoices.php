@@ -180,6 +180,56 @@ class MediaVoices
 
     public function line(MediaProject $project, array $line, array $settings, callable $cancelled): array
     {
+        [$relative, $hash, $spoken, $zatlan, $hint] = $this->locate($project, $line, $settings);
+
+        return Cache::lock('media-voice:'.$hash.':'.$project->id, 300)->block(10, function () use ($project, $spoken, $settings, $cancelled, $relative, $zatlan, $hint): array {
+            $local = Storage::disk('local');
+            $file = $local->path($relative);
+            $local->makeDirectory(dirname($relative));
+            if (! is_file($file) || filesize($file) < 44) {
+                try {
+                    $this->storage->materialize($project, $relative);
+                } catch (MediaFailure) {
+                    $this->synthesize($spoken, $settings, $file.'.partial', $hint);
+                    if ($cancelled()) {
+                        if (is_file($file.'.partial')) {
+                            unlink($file.'.partial');
+                        }throw new MediaFailure('cancelled');
+                    }
+                    $this->runtime->probe($file.'.partial');
+                    rename($file.'.partial', $file);
+                }
+            }
+            $probe = $this->runtime->probe($file);
+            $duration = (float) ($probe['format']['duration'] ?? 0) / $settings['speech_rate'];
+            if ($duration <= 0 || $duration > 120) {
+                throw new MediaFailure('provider_response_invalid');
+            }
+            $published = DB::table('media_files')->where('media_project_id', $project->id)->where('disk', $project->storage_disk)->where('path', $relative)->where('state', 'active')->whereNotNull('verified_at')->where('bytes', filesize($file))->exists();
+            if (! $published) {
+                $this->storage->publish($project, $relative, 'audio/wav');
+            }
+
+            return ['path' => $file, 'relative' => $relative, 'duration' => $duration, 'units' => $zatlan ? SpokenText::syllables($spoken) : 0, 'pace_hint' => $hint];
+        });
+    }
+
+    /** This line's voice file is already on this server (line() would not ask the speech model). */
+    public function cached(MediaProject $project, array $line, array $settings): bool
+    {
+        $file = Storage::disk('local')->path($this->locate($project, $line, $settings)[0]);
+
+        return is_file($file) && filesize($file) >= 44;
+    }
+
+    /**
+     * Where a line's voice is kept: the cache file (an older file name when one exists), its hash,
+     * the text the narrator speaks, whether it is ZATLAN Voice, and the pace hint.
+     *
+     * @return array{0: string, 1: string, 2: string, 3: bool, 4: float}
+     */
+    private function locate(MediaProject $project, array $line, array $settings): array
+    {
         $engine = VoiceDirection::engine($settings);
         $zatlan = $engine === VoiceDirection::ENGINE;
         $language = $settings['narration_lang'] ?? 'my';
@@ -217,36 +267,7 @@ class MediaVoices
             }
         }
 
-        return Cache::lock('media-voice:'.$hash.':'.$project->id, 300)->block(10, function () use ($project, $spoken, $settings, $cancelled, $relative, $zatlan, $hint): array {
-            $local = Storage::disk('local');
-            $file = $local->path($relative);
-            $local->makeDirectory(dirname($relative));
-            if (! is_file($file) || filesize($file) < 44) {
-                try {
-                    $this->storage->materialize($project, $relative);
-                } catch (MediaFailure) {
-                    $this->synthesize($spoken, $settings, $file.'.partial', $hint);
-                    if ($cancelled()) {
-                        if (is_file($file.'.partial')) {
-                            unlink($file.'.partial');
-                        }throw new MediaFailure('cancelled');
-                    }
-                    $this->runtime->probe($file.'.partial');
-                    rename($file.'.partial', $file);
-                }
-            }
-            $probe = $this->runtime->probe($file);
-            $duration = (float) ($probe['format']['duration'] ?? 0) / $settings['speech_rate'];
-            if ($duration <= 0 || $duration > 120) {
-                throw new MediaFailure('provider_response_invalid');
-            }
-            $published = DB::table('media_files')->where('media_project_id', $project->id)->where('disk', $project->storage_disk)->where('path', $relative)->where('state', 'active')->whereNotNull('verified_at')->where('bytes', filesize($file))->exists();
-            if (! $published) {
-                $this->storage->publish($project, $relative, 'audio/wav');
-            }
-
-            return ['path' => $file, 'relative' => $relative, 'duration' => $duration, 'units' => $zatlan ? SpokenText::syllables($spoken) : 0, 'pace_hint' => $hint];
-        });
+        return [$relative, $hash, $spoken, $zatlan, $hint];
     }
 
     /**

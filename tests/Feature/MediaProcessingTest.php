@@ -9,6 +9,8 @@ use App\Models\MediaRun;
 use App\Services\Media\MediaPipeline;
 use App\Services\Media\MediaRuntime;
 use App\Services\Media\MediaStorage;
+use App\Services\Media\MediaVoices;
+use App\Services\Media\ParallelVoices;
 use App\Services\UsageLedger;
 use App\Support\MediaSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,6 +18,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Laravel\SerializableClosure\SerializableClosure;
 use Tests\TestCase;
 
 class MediaProcessingTest extends TestCase
@@ -279,6 +282,42 @@ class MediaProcessingTest extends TestCase
         (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
         $this->assertSame('completed', $project->fresh()->status, (string) $project->fresh()->error_code);
         Queue::assertNothingPushed();
+    }
+
+    public function test_parallel_voices_make_the_same_requests_and_the_same_video_as_line_by_line(): void
+    {
+        config(['media.ai_parallel' => 3, 'media.ai_parallel_driver' => 'sync']);
+        $this->fakeProvider(speechDuration: 2.4);
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub', 'review_before_render' => false, 'aspect' => '9:16', 'fill' => 'blur']]);
+        $run = $this->runFor($project);
+        (new ProcessMediaRun($run->id))->handle(app(MediaPipeline::class));
+        $project->refresh();
+        $this->assertSame('completed', $project->status, (string) $project->error_code);
+        Http::assertSentCount(6);
+        $this->assertEqualsWithDelta((float) $project->metadata['duration'], $project->metadata['output']['duration'], .15);
+        $this->assertArrayHasKey('ai.speech', $run->fresh()->artifacts['timing']['ai']['generate'], 'Helper speech requests are still counted.');
+    }
+
+    public function test_parallel_voice_tasks_survive_being_sent_to_a_helper_process(): void
+    {
+        config(['media.ai_parallel' => 2]);
+        $this->fakeProvider();
+        $project = $this->ready(['settings' => [...MediaSettings::DEFAULTS, 'mode' => 'dub']]);
+        $settings = MediaSettings::normalize([...$project->settings, 'mode' => 'dub']);
+        $lines = [['index' => 0, 'start' => 0.2, 'end' => 1.0, 'text' => 'မင်္ဂလာပါ'], ['index' => 1, 'start' => 1.3, 'end' => 2.8, 'text' => 'ကြိုဆိုပါသည်']];
+        $directory = Storage::disk('local')->path('media/'.$project->id.'/runs/helper');
+        Storage::disk('local')->makeDirectory('media/'.$project->id.'/runs/helper');
+        $tasks = app(ParallelVoices::class)->tasks($project, $lines, $settings, $directory, null);
+        $this->assertCount(2, $tasks);
+        $voiced = 0;
+        foreach ($tasks as $task) {
+            $voiced += unserialize(serialize(new SerializableClosure($task)))->getClosure()()['voiced'];
+        }
+        $this->assertSame(2, $voiced);
+        foreach ($lines as $line) {
+            $this->assertTrue(app(MediaVoices::class)->cached($project, $line, $settings));
+        }
+        $this->assertSame([], app(ParallelVoices::class)->tasks($project, $lines, $settings, $directory, null), 'Voiced lines are not shared out again.');
     }
 
     private function runDirectory(MediaRun $run): string
